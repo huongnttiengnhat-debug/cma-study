@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -931,7 +931,7 @@ on(/^\/know$/, (_, q) => {
   const list = S.data.los.filter(l => !f || l.coverage === f).sort((a, b) => losOrder(a.los) - losOrder(b.los));
   const groups = {};
   for (const l of list) { const g = l.los.split('.').slice(0, 3).join('.'); (groups[g] = groups[g] || []).push(l); }
-  const GN = { '1.A.1': 'A.1 Financial statements – Báo cáo tài chính', '1.A.2': 'A.2 Recognition, measurement, valuation – Ghi nhận, đo lường, đánh giá' };
+  const GN = LOS_GROUPS;
   render(`
   <div class="seg">${['', 'Đủ', 'Một phần', 'Thiếu', 'Lệch'].map(x => `<a href="#/know${x ? '?f=' + encodeURIComponent(x) : ''}" class="${f === x ? 'on' : ''}">${x || 'Tất cả'}</a>`).join('')}</div>
   <p class="small muted">Nhãn cho biết bài giảng Smart Train có phủ LOS này không. "Thiếu"/"Lệch" là phần em đã soạn bổ sung theo LOS IMA 01/09/2024, cần chị đối chiếu.</p>
@@ -940,6 +940,11 @@ on(/^\/know$/, (_, q) => {
     return `<li><a href="#/know/${encodeURIComponent(l.los)}"><b style="min-width:52px">${esc(shortLos(l.los))}</b><span style="flex:1">${esc(l.title_en)}<br><small class="muted">${esc(l.title_vi)}</small></span>${s ? `<span class="pill ${pct(s.c, s.n) >= 70 ? 'ok' : 'bad'}">${pct(s.c, s.n)}%</span>` : ''}${coverPill(l.coverage)}</a></li>`;
   }).join('')}</ul></div>`).join('')}`);
 });
+/* nhóm LOS theo chủ đề IMA (Section A, B, …) */
+const LOS_GROUPS = { '1.A.1': 'A.1 Financial statements – Báo cáo tài chính', '1.A.2': 'A.2 Recognition, measurement, valuation, and disclosure – Ghi nhận, đo lường, đánh giá và thuyết minh',
+  '1.B.1': 'B.1 Strategic planning – Hoạch định chiến lược', '1.B.2': 'B.2 Budgeting concepts – Khái niệm ngân sách', '1.B.3': 'B.3 Forecasting techniques – Kỹ thuật dự báo',
+  '1.B.4': 'B.4 Budget methodologies – Phương pháp lập ngân sách', '1.B.5': 'B.5 Annual profit plan and supporting schedules – Kế hoạch lợi nhuận năm và các bảng hỗ trợ', '1.B.6': 'B.6 Top-level planning and analysis – Hoạch định và phân tích cấp cao' };
+const secOf = code => String(code).split('.')[1] || 'A';
 function losOrder(code) {
   const p = String(code).split('.'); const last = p[3] || '';
   const n = last.length === 2 ? 26 + (last.charCodeAt(0) - 97) : last.charCodeAt(0) - 97;
@@ -1035,9 +1040,8 @@ function losProg(code) {
   return { total: qs.length, done, acc: n ? pct(c, n) : null, read: !!S.prog.lesson[code], lesson: !!S.byId.lessons?.[code] };
 }
 function courseSummary() {
-  const los = S.data.los.filter(l => String(l.los).startsWith('1.A'));
-  const read = los.filter(l => S.prog.lesson[l.los]).length;
-  return `Section A: đã học ${read}/${los.length} LOS`;
+  const secs = [...new Set(S.data.los.map(l => secOf(l.los)))].sort();
+  return secs.map(s => { const los = S.data.los.filter(l => secOf(l.los) === s); return `Section ${s}: đã học ${los.filter(l => S.prog.lesson[l.los]).length}/${los.length} LOS`; }).join(' · ');
 }
 function nextLos() { return S.data.los.slice().sort((a, b) => losOrder(a.los) - losOrder(b.los)).find(l => !S.prog.lesson[l.los]); }
 function courseNext() { const l = nextLos(); return l ? `<div class="card row"><div style="flex:1"><div class="small muted">Học tiếp</div><b>${esc(shortLos(l.los))} · ${esc(l.title_vi)}</b></div><a class="btn primary" href="#/study/${encodeURIComponent(l.los)}">Vào học ›</a></div>` : ''; }
@@ -1049,11 +1053,12 @@ function conceptList(code) {
 on(/^\/course$/, () => {
   setTitle('My CMA Course');
   const days = Math.ceil((new Date(S.settings.examDate) - new Date(today())) / 864e5);
-  const los = S.data.los.filter(l => String(l.los).startsWith('1.A')).sort((a, b) => losOrder(a.los) - losOrder(b.los));
+  const los = S.data.los.slice().sort((a, b) => losOrder(a.los) - losOrder(b.los));
+  const inTool = new Set(los.map(l => secOf(l.los)));
   const P = Object.fromEntries(los.map(l => [l.los, losProg(l.los)]));
   const qa = los.reduce((s, l) => s + P[l.los].total, 0), qd = los.reduce((s, l) => s + P[l.los].done, 0);
   const rd = los.filter(l => P[l.los].read).length;
-  const GN = { '1.A.1': 'A.1 Financial statements – Báo cáo tài chính', '1.A.2': 'A.2 Recognition, measurement, valuation, and disclosure – Ghi nhận, đo lường, đánh giá và thuyết minh' };
+  const GN = LOS_GROUPS;
   const groups = {}; for (const l of los) { const g = l.los.split('.').slice(0, 3).join('.'); (groups[g] = groups[g] || []).push(l); }
   render(`
   <div class="card">
@@ -1068,7 +1073,7 @@ on(/^\/course$/, () => {
   ${courseNext()}
   <h3>Các Section của Part 1</h3>
   <div class="card"><table><tr><th>Section</th><th class="num">Tỷ trọng</th><th>Trạng thái</th></tr>
-  ${SECTIONS.map(([k, en, vi, w]) => `<tr><td><b>${k}.</b> ${esc(en)}<br><small class="muted">${esc(vi)}</small></td><td class="num">${w}%</td><td>${k === 'A' ? '<span class="pill ok">Đang học</span>' : '<span class="pill">Chưa có trong tool</span>'}</td></tr>`).join('')}</table>
+  ${SECTIONS.map(([k, en, vi, w]) => `<tr><td><b>${k}.</b> ${esc(en)}<br><small class="muted">${esc(vi)}</small></td><td class="num">${w}%</td><td>${inTool.has(k) ? `<span class="pill ok">Có trong tool · ${los.filter(l => secOf(l.los) === k).length} LOS</span>` : '<span class="pill">Chưa có trong tool</span>'}</td></tr>`).join('')}</table>
   <p class="small muted">Tỷ trọng theo Content Specification Outlines của IMA hiệu lực 01/09/2024.</p></div>
   ${Object.entries(groups).map(([g, ls]) => `<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
     const p = P[l.los];
@@ -1120,10 +1125,13 @@ function lessonHtml(code) {
 /* ---------- v1.3 – bài giảng Smart Train theo slide + bổ sung IMA (sheet "kparts") ---------- */
 /* block: st = nội dung slide (chỉ trong file riêng), ai = lời giải/diễn giải của AI, ima = bổ sung theo IMA, note = ghi chú lệch */
 const KP_BLOCK = { st: ['Smart Train', ''], ima: ['Bổ sung theo IMA', 'ok'], note: ['Ghi chú lệch', 'bad'], ai: ['Diễn giải của AI – cần xác minh', 'warn'] };
+/* slide có thể là số (deck chính) hoặc nhãn như "Royal tr.12" (deck Royal cũ): nhãn xếp sau slide số */
+function kpSn(x) { const n = +x; return isNaN(n) ? 1000 + (parseInt(String(x).replace(/\D+/g, '')) || 0) : n; }
+const kpSlideLbl = k => /^\d+$/.test(k) ? 'Slide ' + k : k;
 function kpRowsOf(code) {
-  return (S.data.kparts || []).filter(r => r.los === code).sort((a, b) => ((+a.slide || 0) - (+b.slide || 0)) || ((+a.order || 0) - (+b.order || 0)));
+  return (S.data.kparts || []).filter(r => r.los === code).sort((a, b) => (kpSn(a.slide) - kpSn(b.slide)) || ((+a.order || 0) - (+b.order || 0)));
 }
-function kpPill(b, slide) { const [t, c] = KP_BLOCK[b] || KP_BLOCK.ai; return `<span class="pill ${c}">[${esc(t)}${b === 'st' && slide ? ', slide ' + esc(slide) : ''}]</span>`; }
+function kpPill(b, slide) { const [t, c] = KP_BLOCK[b] || KP_BLOCK.ai; return `<span class="pill ${c}">[${esc(t)}${b === 'st' && slide ? ', ' + esc(kpSlideLbl(String(slide)).replace(/^Slide/, 'slide')) : ''}]</span>`; }
 function kpVi(vi, inline) {
   if (!vi) return '';
   return viLv() === 1 ? `<div class="vi kvi">${inline ? vi : esc(vi)}</div>` : `<details class="kvd"><summary>Tiếng Việt</summary><div class="vi kvi">${inline ? vi : esc(vi)}</div></details>`;
@@ -1150,7 +1158,7 @@ function kpLecture(code) {
   const rows = kpRowsOf(code).filter(r => r.slide && r.slide !== '');
   const has = rows.some(r => r.block === 'st');
   if (!has) return `<p class="note small">Nội dung slide Smart Train của LOS này nằm trong file riêng <b>CMA_data_private.xlsx</b> (sheet "kparts"), không đưa lên mạng vì có bản quyền. Vào <a href="#/data">Dữ liệu</a> và nhập file để xem đầy đủ.</p>`;
-  return kpGroups(rows, r => String(r.slide)).map(g => `<div class="kslide"><div class="row small"><span class="pill">Slide ${esc(g.k)}</span>${[...new Set(g.rows.map(r => r.block))].map(b => kpPill(b, g.k)).join('')}</div>${g.rows.map(r => r.block === 'note' ? `<div class="kl knote">${kpPill('note')} <span class="en">${kpSents(r.en)}</span>${kpVi(r.vi)}</div>` : kpLine(r)).join('')}</div>`).join('');
+  return kpGroups(rows, r => String(r.slide)).map(g => `<div class="kslide"><div class="row small"><span class="pill">${esc(kpSlideLbl(g.k))}</span>${[...new Set(g.rows.map(r => r.block))].map(b => kpPill(b, g.k)).join('')}</div>${g.rows.map(r => r.block === 'note' ? `<div class="kl knote">${kpPill('note')} <span class="en">${kpSents(r.en)}</span>${kpVi(r.vi)}</div>` : kpLine(r)).join('')}</div>`).join('');
 }
 function kpSupplement(code) {
   const rows = kpRowsOf(code).filter(r => !(r.slide && r.slide !== '') || r.block === 'note').filter(r => r.block !== 'st');
@@ -1174,7 +1182,7 @@ function lessonHtmlSt(code) {
     ['Ví dụ số và bút toán', ls.journal_vi ? paras(ls.journal_vi) + `<div class="small">${aiPill('Diễn giải của AI – số tự đặt, cần xác minh')}</div>` : '', T],
     ['Bổ sung theo IMA và ghi chú lệch', kpSupplement(code), T],
     ['Khái niệm và từ vựng chính', (cs.length ? `<div class="chips">${cs.map(c => conceptChip(c.id)).join('')}</div>` : '') + (vs.length ? `<ul class="list">${vs.slice(0, 12).map(wordRow).join('')}</ul>` : ''), T],
-    ['US GAAP, IFRS và VAS', (l.ifrs_compare ? `<p>${esc(l.ifrs_compare)}</p>` : '') + paras(ls.ifrs_detail_vi) + (ls.vas_detail_vi ? `<h4>So sánh với VAS ${aiPill('Cần xác minh')}</h4>` + paras(ls.vas_detail_vi) : ''), T],
+    [secOf(code) === 'A' ? 'US GAAP, IFRS và VAS' : 'Chuẩn mực và thực tế Việt Nam', (l.ifrs_compare ? `<p>${esc(l.ifrs_compare)}</p>` : '') + paras(ls.ifrs_detail_vi) + (ls.vas_detail_vi ? `<h4>${secOf(code) === 'A' ? 'So sánh với VAS' : 'Liên hệ quy định Việt Nam'} ${aiPill('Cần xác minh')}</h4>` + paras(ls.vas_detail_vi) : ''), T],
     ['Ứng dụng cho CFO (Phú Cường, cọc bê tông)', bullets(ls.cfo_vi), X],
     ['Lỗi hay gặp và mẹo thi', bullets(ls.mistakes_vi) + (ls.takeaways_vi ? `<h4>Ghi nhớ nhanh và mẹo thi</h4>${bullets(ls.takeaways_vi)}` : ''), T],
     ['Câu hỏi ôn tập', sims.map((q, i) => `<div class="simq"><p class="en"><b>${i + 1}.</b> ${spk(q.q)} ${sayBtns(q.q)}</p>${['A', 'B', 'C', 'D'].map(k => `<div class="small">${k}. ${esc(q[k])}</div>`).join('')}
@@ -1254,7 +1262,7 @@ function drawStudyQ() {
 
 /* khái niệm và công thức */
 on(/^\/concepts$/, (_, q) => {
-  setTitle('Khái niệm Section A');
+  setTitle('Khái niệm theo LOS');
   const f = q.los || '', k = (q.q || '').toLowerCase();
   const list = S.data.concepts.filter(c => (!f || c.los === f) && (!k || (c.term_en + ' ' + c.term_vi).toLowerCase().includes(k)));
   render(`<p class="small muted">${S.data.concepts.length} khái niệm, mỗi khái niệm 11 trường: mã, thuật ngữ, IPA, nghĩa Việt, giải thích Anh/Việt, US GAAP–IFRS, VAS, công thức, ví dụ, ứng dụng CFO, nguồn. Tất cả do AI soạn, cần chị xác minh.</p>
@@ -1644,7 +1652,7 @@ on(/^\/data$/, async () => {
   <div class="card"><table><tr><th>Loại</th><th class="num">Có sẵn</th><th class="num">Chị nhập</th></tr>
   ${TYPES.map(t => { const [a, b] = cnt(t); return `<tr><td>${TYPE_VI[t]} <small class="muted">(sheet "${t}")</small></td><td class="num">${a}</td><td class="num">${b}</td></tr>`; }).join('')}</table></div>
 
-  <div class="row"><a class="btn" href="#/data/qc">🔎 Báo cáo QC ngân hàng câu hỏi</a><a class="btn" href="#/formulas">∑ Thư viện công thức</a><a class="btn" href="#/concepts">🧩 Khái niệm Section A</a></div>
+  <div class="row"><a class="btn" href="#/data/qc">🔎 Báo cáo QC ngân hàng câu hỏi</a><a class="btn" href="#/formulas">∑ Thư viện công thức</a><a class="btn" href="#/concepts">🧩 Khái niệm theo LOS</a></div>
   <h3>Nhập file Excel hoặc CSV</h3>
   <div class="card">
     ${oldImpNote()}
@@ -1908,10 +1916,10 @@ function planData() {
 function weekTasks(P) {
   const cur = P.rows.find(r => r.w === P.now) || P.rows[0]; if (!cur) return { cur: null };
   const t = { cur };
-  if (cur.s === 'A') {
-    const left = P.losA.filter(l => !S.prog.lesson[l.los]);
-    const weeksA = P.rows.filter(r => r.s === 'A').length || 1;
-    t.newLos = left.slice(0, Math.ceil(left.length / weeksA));
+  if (cur.s !== 'R' && secLos(cur.s).length) {
+    const left = secLos(cur.s).filter(l => !S.prog.lesson[l.los]);
+    const weeksS = P.rows.filter(r => r.s === cur.s).length || 1;
+    t.newLos = left.slice(0, Math.ceil(left.length / weeksS));
   }
   const since = Date.now() - 14 * 864e5, cnt = {};
   for (const a of S.prog.att) if (!a.ok && a.ts >= since) cnt[a.los] = (cnt[a.los] || 0) + 1;
@@ -1945,7 +1953,7 @@ on(/^\/plan$/, () => {
     <div class="kpis"><div><div class="big">${t.minDone}/${goal * 7}</div><small class="muted">phút học</small></div><div><div class="big">${t.mcqDone}/${mcqGoal * 7}</div><small class="muted">lượt MCQ</small></div><div><div class="big">${dueCards().length}</div><small class="muted">thẻ đến hạn</small></div></div>
     <div class="bar"><i style="width:${Math.min(100, pct(t.minDone, goal * 7))}%"></i></div>
     ${t.newLos && t.newLos.length ? `<h4>Bài mới cần học (${t.newLos.length})</h4><ul class="list">${t.newLos.map(l => `<li><a href="#/study/${encodeURIComponent(l.los)}"><b style="min-width:52px">${esc(shortLos(l.los))}</b><span style="flex:1">${esc(l.title_vi)}</span></a></li>`).join('')}</ul>` : ''}
-    ${t.cur.s !== 'A' && t.cur.s !== 'R' ? `<p class="small">Tool chưa có dữ liệu Section ${esc(t.cur.s)}. Chị học bằng tài liệu Smart Train/Gleim, xong thì đánh dấu ở bảng dưới để tool dời lịch.</p>` : ''}
+    ${t.cur.s !== 'R' && !secLos(t.cur.s).length ? `<p class="small">Tool chưa có dữ liệu Section ${esc(t.cur.s)}. Chị học bằng tài liệu Smart Train/Gleim, xong thì đánh dấu ở bảng dưới để tool dời lịch.</p>` : ''}
     ${t.cur.s === 'R' ? `<div class="row"><a class="btn primary" href="#/exam/mcq?mode=timed&n=50">⏱ Đề thử 50 câu</a><a class="btn" href="#/exam/mcq?mode=wrong">↺ Câu đã làm sai</a></div>` : ''}
     <h4>Ưu tiên ôn (chủ đề yếu)</h4>
     ${t.weak.length ? `<ul class="list">${t.weak.map(([l, why]) => `<li><a href="#/exam/mcq?los=${encodeURIComponent(l)}"><span class="pill bad">${esc(why)}</span><span>${esc(losName(l))}</span></a></li>`).join('')}</ul>` : '<p class="small muted">Chưa đủ dữ liệu để chỉ ra chủ đề yếu.</p>'}
