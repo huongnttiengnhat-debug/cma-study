@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.8.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -943,7 +943,8 @@ on(/^\/know$/, (_, q) => {
 /* nhóm LOS theo chủ đề IMA (Section A, B, …) */
 const LOS_GROUPS = { '1.A.1': 'A.1 Financial statements – Báo cáo tài chính', '1.A.2': 'A.2 Recognition, measurement, valuation, and disclosure – Ghi nhận, đo lường, đánh giá và thuyết minh',
   '1.B.1': 'B.1 Strategic planning – Hoạch định chiến lược', '1.B.2': 'B.2 Budgeting concepts – Khái niệm ngân sách', '1.B.3': 'B.3 Forecasting techniques – Kỹ thuật dự báo',
-  '1.B.4': 'B.4 Budget methodologies – Phương pháp lập ngân sách', '1.B.5': 'B.5 Annual profit plan and supporting schedules – Kế hoạch lợi nhuận năm và các bảng hỗ trợ', '1.B.6': 'B.6 Top-level planning and analysis – Hoạch định và phân tích cấp cao' };
+  '1.B.4': 'B.4 Budget methodologies – Phương pháp lập ngân sách', '1.B.5': 'B.5 Annual profit plan and supporting schedules – Kế hoạch lợi nhuận năm và các bảng hỗ trợ', '1.B.6': 'B.6 Top-level planning and analysis – Hoạch định và phân tích cấp cao',
+  '1.C.1': 'C.1 Cost and variance measures – Đo lường chi phí và chênh lệch', '1.C.2': 'C.2 Responsibility centers and reporting segments – Trung tâm trách nhiệm và bộ phận báo cáo', '1.C.3': 'C.3 Performance measures – Thước đo hiệu quả hoạt động' };
 const secOf = code => String(code).split('.')[1] || 'A';
 function losOrder(code) {
   const p = String(code).split('.'); const last = p[3] || '';
