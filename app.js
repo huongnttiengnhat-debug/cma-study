@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.10.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -945,7 +945,8 @@ const LOS_GROUPS = { '1.A.1': 'A.1 Financial statements – Báo cáo tài chín
   '1.B.1': 'B.1 Strategic planning – Hoạch định chiến lược', '1.B.2': 'B.2 Budgeting concepts – Khái niệm ngân sách', '1.B.3': 'B.3 Forecasting techniques – Kỹ thuật dự báo',
   '1.B.4': 'B.4 Budget methodologies – Phương pháp lập ngân sách', '1.B.5': 'B.5 Annual profit plan and supporting schedules – Kế hoạch lợi nhuận năm và các bảng hỗ trợ', '1.B.6': 'B.6 Top-level planning and analysis – Hoạch định và phân tích cấp cao',
   '1.C.1': 'C.1 Cost and variance measures – Đo lường chi phí và chênh lệch', '1.C.2': 'C.2 Responsibility centers and reporting segments – Trung tâm trách nhiệm và bộ phận báo cáo', '1.C.3': 'C.3 Performance measures – Thước đo hiệu quả hoạt động',
-  '1.D.1': 'D.1 Measurement concepts – Khái niệm đo lường chi phí', '1.D.2': 'D.2 Costing systems – Hệ thống tính giá thành', '1.D.3': 'D.3 Overhead costs – Chi phí sản xuất chung', '1.D.4': 'D.4 Supply chain management – Quản trị chuỗi cung ứng', '1.D.5': 'D.5 Business process improvement – Cải tiến quy trình kinh doanh' };
+  '1.D.1': 'D.1 Measurement concepts – Khái niệm đo lường chi phí', '1.D.2': 'D.2 Costing systems – Hệ thống tính giá thành', '1.D.3': 'D.3 Overhead costs – Chi phí sản xuất chung', '1.D.4': 'D.4 Supply chain management – Quản trị chuỗi cung ứng', '1.D.5': 'D.5 Business process improvement – Cải tiến quy trình kinh doanh',
+  '1.E.1': 'E.1 Governance, risk, and compliance – Quản trị, rủi ro và tuân thủ', '1.E.2': 'E.2 Systems controls and security measures – Kiểm soát hệ thống và bảo mật' };
 const secOf = code => String(code).split('.')[1] || 'A';
 function losOrder(code) {
   const p = String(code).split('.'); const last = p[3] || '';
