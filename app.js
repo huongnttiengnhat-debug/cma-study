@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -935,10 +935,27 @@ on(/^\/know$/, (_, q) => {
   render(`
   <div class="seg">${['', 'Đủ', 'Một phần', 'Thiếu', 'Lệch'].map(x => `<a href="#/know${x ? '?f=' + encodeURIComponent(x) : ''}" class="${f === x ? 'on' : ''}">${x || 'Tất cả'}</a>`).join('')}</div>
   <p class="small muted">Nhãn cho biết bài giảng Smart Train có phủ LOS này không. "Thiếu"/"Lệch" là phần em đã soạn bổ sung theo LOS IMA 01/09/2024, cần chị đối chiếu.</p>
-  ${Object.entries(groups).map(([g, ls]) => `<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
+  ${Object.entries(groups).map(([g, ls]) => `${sumCard(g)}<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
     const s = st[l.los];
     return `<li><a href="#/know/${encodeURIComponent(l.los)}"><b style="min-width:52px">${esc(shortLos(l.los))}</b><span style="flex:1">${esc(l.title_en)}<br><small class="muted">${esc(l.title_vi)}</small></span>${s ? `<span class="pill ${pct(s.c, s.n) >= 70 ? 'ok' : 'bad'}">${pct(s.c, s.n)}%</span>` : ''}${coverPill(l.coverage)}</a></li>`;
   }).join('')}</ul></div>`).join('')}`);
+});
+/* v1.11 – trang "Tóm tắt nhanh" đầu Section (dòng kparts có los = "1.B"; chỉ có trong file riêng) */
+const SUM_SECS = { '1.B': 'Section B – Planning, Budgeting, and Forecasting' };
+function sumRows(sec) { return (S.data.kparts || []).filter(r => r.los === sec).sort((a, b) => (kpSn(a.slide) - kpSn(b.slide)) || ((+a.order || 0) - (+b.order || 0))); }
+function sumCard(g) {
+  const sec = g.split('.').slice(0, 2).join('.');
+  if (!g.endsWith('.1') || !SUM_SECS[sec]) return '';
+  const n = sumRows(sec).length;
+  return `<div class="card"><a href="#/sum/${encodeURIComponent(sec)}"><b>⚡ Tóm tắt nhanh ${esc(sec.split('.')[1] ? 'Section ' + sec.split('.')[1] : sec)}</b></a><div class="small muted">${n ? `Bản tóm tắt 4 trang của Smart Train (GV Mỹ Liên) – ${n} mục, đọc trước khi vào từng LOS.` : 'Có trong file riêng CMA_data_private.xlsx – vào Dữ liệu và nhập file để xem.'}</div></div>`;
+}
+on(/^\/sum\/(.+)$/, ([sec]) => {
+  setTitle('Tóm tắt nhanh');
+  const rows = sumRows(sec);
+  if (!rows.length) return render(`<div class="card"><h3>Tóm tắt nhanh ${esc(SUM_SECS[sec] || sec)}</h3><p class="note small">Nội dung tóm tắt của Smart Train (GV Mỹ Liên) nằm trong file riêng <b>CMA_data_private.xlsx</b> (sheet "kparts"), không đưa lên mạng vì có bản quyền. Vào <a href="#/data">Dữ liệu</a> và nhập file để xem.</p></div>`);
+  render(`<div class="card"><h3>⚡ Tóm tắt nhanh ${esc(SUM_SECS[sec] || sec)}</h3><p class="small muted">Nguồn: Smart Train (GV Mỹ Liên), tài liệu tóm tắt 4 trang. Ghi chú màu vàng là của AI, cần đối chiếu.</p></div>
+  ${kpGroups(rows, r => String(r.slide)).map(g => `<div class="card kslide"><div class="row small"><span class="pill">${esc(g.k)}</span>${[...new Set(g.rows.map(r => r.block))].map(b => kpPill(b)).join('')}</div>${g.rows.map(r => r.block === 'ai' ? `<div class="kl knote">${kpPill('ai')} <span class="en">${kpSents(r.en)}</span>${kpVi(r.vi)}</div>` : kpLine(r)).join('')}</div>`).join('')}
+  <p><a class="btn" href="#/know">← Danh sách LOS</a></p>`);
 });
 /* nhóm LOS theo chủ đề IMA (Section A, B, …) */
 const LOS_GROUPS = { '1.A.1': 'A.1 Financial statements – Báo cáo tài chính', '1.A.2': 'A.2 Recognition, measurement, valuation, and disclosure – Ghi nhận, đo lường, đánh giá và thuyết minh',
@@ -1078,7 +1095,7 @@ on(/^\/course$/, () => {
   <div class="card"><table><tr><th>Section</th><th class="num">Tỷ trọng</th><th>Trạng thái</th></tr>
   ${SECTIONS.map(([k, en, vi, w]) => `<tr><td><b>${k}.</b> ${esc(en)}<br><small class="muted">${esc(vi)}</small></td><td class="num">${w}%</td><td>${inTool.has(k) ? `<span class="pill ok">Có trong tool · ${los.filter(l => secOf(l.los) === k).length} LOS</span>` : '<span class="pill">Chưa có trong tool</span>'}</td></tr>`).join('')}</table>
   <p class="small muted">Tỷ trọng theo Content Specification Outlines của IMA hiệu lực 01/09/2024.</p></div>
-  ${Object.entries(groups).map(([g, ls]) => `<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
+  ${Object.entries(groups).map(([g, ls]) => `${sumCard(g)}<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
     const p = P[l.los];
     return `<li><a href="#/study/${encodeURIComponent(l.los)}"><b style="min-width:52px">${esc(shortLos(l.los))}</b>
       <span style="flex:1">${esc(l.title_vi)}<br><span class="row small" style="gap:6px;margin-top:3px">${p.lesson ? '<span class="pill ok">Bài 13 phần</span>' : '<span class="pill">Bài cơ bản</span>'}${p.read ? '<span class="pill ok">✓ Đã học</span>' : ''}${p.total ? `<span class="muted">${p.done}/${p.total} câu</span>` : '<span class="muted">chưa có câu</span>'}${p.acc !== null ? `<span class="pill ${p.acc >= 70 ? 'ok' : 'bad'}">${p.acc}%</span>` : ''}</span></span>
