@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -1347,6 +1347,7 @@ on(/^\/exam$/, () => {
     <a class="tile" href="#/exam/mcq?mode=random&n=10"><b>🎲 10 câu ngẫu nhiên</b><small>Có giải thích ngay</small></a>
     <a class="tile" href="#/exam/mcq?mode=random&n=25"><b>🎲 25 câu ngẫu nhiên</b><small>Có giải thích ngay</small></a>
     <a class="tile" href="#/exam/mcq?mode=timed&n=50"><b>⏱ Đề thử 50 câu</b><small>90 phút, chấm cuối bài (1,8 phút/câu như đề thật)</small></a>
+    <a class="tile" href="#/exam/bank"><b>📚 Theo bộ đề</b><small>Làm lần lượt theo sách, xem câu đã làm</small></a>
     <a class="tile" href="#/exam/mcq?mode=wrong"><b>↺ Câu đã làm sai</b><small>${wrong} câu</small></a>
     <a class="tile" href="#/exam/mcq?mode=weak"><b>⚠ Chủ đề yếu</b><small>LOS đúng dưới 70%</small></a>
     <a class="tile" href="#/exam/cbq"><b>📋 Case-Based (CBQ)</b><small>Thay cho essay từ 2026</small></a>
@@ -1368,6 +1369,67 @@ on(/^\/exam$/, () => {
   $('#goLos').onclick = () => location.hash = '#/exam/mcq?los=' + encodeURIComponent($('#losSel').value);
 });
 
+
+/* ---------- NGÂN HÀNG THEO BỘ ĐỀ (v1.12.0) ---------- */
+// Bộ = cột source; chương = cột topic. Thứ tự câu theo mã câu (giữ đúng thứ tự sách).
+const idCmp = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
+function bankName(src) { return src === 'Soạn bổ sung – cần đối chiếu' ? 'Câu AI soạn theo LOS' : src; }
+function bankSec(list) { const c = {}; for (const x of list) c[x.section] = (c[x.section] || 0) + 1; return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || '?'; }
+function bankSets() {
+  const m = new Map();
+  for (const x of S.data.mcq) { const k = x.source || '(không rõ nguồn)'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+  const out = [];
+  for (const [k, list] of m) {
+    if (k === 'Soạn bổ sung – cần đối chiếu') { // câu AI: tách theo Section để dễ dùng
+      for (const sec of [...new Set(list.map(x => x.section))].sort()) out.push({ key: k + '|' + sec, src: k, sec, list: list.filter(x => x.section === sec) });
+    } else out.push({ key: k, src: k, sec: bankSec(list), list });
+  }
+  for (const b of out) b.list.sort((a, c) => idCmp(a.id, c.id));
+  return out.sort((a, b) => a.sec.localeCompare(b.sec) || (a.src === 'Soạn bổ sung – cần đối chiếu') - (b.src === 'Soạn bổ sung – cần đối chiếu') || idCmp(a.list[0].id, b.list[0].id));
+}
+function bankQs(key, tp) {
+  const [src, sec] = String(key).split('|');
+  let l = S.data.mcq.filter(x => (x.source || '(không rõ nguồn)') === src && (!sec || x.section === sec));
+  if (tp) l = l.filter(x => (x.topic || '') === tp);
+  return l.sort((a, b) => idCmp(a.id, b.id));
+}
+function bankStat(list) {
+  let d = 0, ok = 0, bad = 0;
+  for (const x of list) { const a = S.prog.mcq[x.id]; if (a) { d++; a.last ? ok++ : bad++; } }
+  return { n: list.length, d, ok, bad };
+}
+function bankBar(st) {
+  return `<div class="bar" style="width:90px"><i style="width:${pct(st.d, st.n)}%"></i></div>`;
+}
+on(/^\/exam\/bank$/, () => {
+  setTitle('Theo bộ đề');
+  const sets = bankSets();
+  const secs = [...new Set(sets.map(b => b.sec))];
+  render(`<p class="small muted">Làm lần lượt theo đúng thứ tự câu trong sách/tài liệu. Ô xanh: lần gần nhất làm đúng · ô đỏ: làm sai · ô trắng: chưa làm.</p>
+  ${secs.map(sec => `<h3>Section ${esc(sec)}</h3><div class="card"><ul class="list">${sets.filter(b => b.sec === sec).map(b => { const st = bankStat(b.list);
+    return `<li><a href="#/exam/bank/${encodeURIComponent(b.key)}"><span style="flex:1"><b>${esc(bankName(b.src))}</b><br><small class="muted">${st.n} câu · đã làm ${st.d}${st.d ? ` · đúng ${pct(st.ok, st.d)}%` : ''}</small></span>${bankBar(st)}</a></li>`; }).join('')}</ul></div>`).join('')}
+  ${S.data.mcq.some(x => x.source_type === 'st') ? '' : `<div class="note">Muốn có các bộ Smart Train, bài tập Section B–E: vào <a href="#/data">Dữ liệu</a>, nhập file <b>CMA_data_private.xlsx</b>.</div>`}`);
+});
+on(/^\/exam\/bank\/(.+)$/, ([key]) => {
+  const list = bankQs(key);
+  const name = bankName(String(key).split('|')[0]);
+  setTitle(name);
+  if (!list.length) { render(`<div class="card"><p>Bộ đề này không còn trong dữ liệu.</p><a class="btn" href="#/exam/bank">Quay lại</a></div>`); return; }
+  const tps = [...new Set(list.map(x => x.topic || ''))];
+  const k = encodeURIComponent(key);
+  const first = (l) => (l.find(x => !S.prog.mcq[x.id]) || l[0]).id;
+  const cell = (x, n) => { const a = S.prog.mcq[x.id]; const c = a ? (a.last ? 'ok' : 'bad') : '';
+    return `<a class="bk ${c}" title="${esc(x.id)}${a ? ` · làm ${a.n} lần, đúng ${a.c}` : ' · chưa làm'}" href="#/exam/mcq?set=${k}&start=${encodeURIComponent(x.id)}">${n}</a>`; };
+  const st = bankStat(list);
+  render(`<div class="card"><p><b>${st.n} câu</b> · đã làm ${st.d} · đúng ${st.ok} · sai ${st.bad}</p>
+    <div class="row"><a class="btn primary" href="#/exam/mcq?set=${k}&start=${encodeURIComponent(first(list))}">▶ Làm tiếp từ câu chưa làm</a>
+    ${st.bad ? `<a class="btn" href="#/exam/mcq?set=${k}&wrong=1">↺ Làm lại ${st.bad} câu sai</a>` : ''}</div></div>
+  ${tps.map(tp => { const l = list.filter(x => (x.topic || '') === tp); const s2 = bankStat(l);
+    return `<h3>${esc(tp || 'Các câu')}</h3><div class="card">
+      <p class="small muted">${s2.n} câu · đã làm ${s2.d}${s2.d ? ` · đúng ${pct(s2.ok, s2.d)}%` : ''}${tps.length > 1 ? ` · <a href="#/exam/mcq?set=${k}&tp=${encodeURIComponent(tp)}&start=${encodeURIComponent(first(l))}">làm riêng chương này</a>` : ''}</p>
+      <div class="bkgrid">${l.map((x, i) => cell(x, i + 1)).join('')}</div></div>`; }).join('')}`);
+});
+
 let ex = null;
 on(/^\/exam\/mcq$/, (_, q) => {
   const key = JSON.stringify(q);
@@ -1380,6 +1442,7 @@ on(/^\/exam\/mcq$/, (_, q) => {
     if (q.id) pool = pool.filter(x => x.id === q.id);
     if (q.sample) pool = REVIEW_SAMPLE.map(id => S.byId.mcq[id]).filter(Boolean);
     if (q.los) pool = pool.filter(x => x.los === q.los);
+    if (q.set) { pool = bankQs(q.set, q.tp); if (q.wrong) pool = pool.filter(x => S.prog.mcq[x.id] && !S.prog.mcq[x.id].last); }
     if (q.sim && S.byId.mcq[q.sim]) pool = similarQs(S.byId.mcq[q.sim], 5);
     if (q.err) { const last = new Map(); for (const a of S.prog.att) last.set(a.q, a); pool = pool.filter(x => { const a = last.get(x.id); return a && !a.ok && errOf(a) === q.err; }); }
     if (!q.id && !q.sample && !q.sim && !q.err) pool = poolFilter(pool);
@@ -1389,9 +1452,9 @@ on(/^\/exam\/mcq$/, (_, q) => {
       // ưu tiên câu chưa làm
       const fresh = shuffle(pool.filter(x => !S.prog.mcq[x.id])), seen = shuffle(pool.filter(x => S.prog.mcq[x.id]));
       pool = fresh.concat(seen).slice(0, +q.n || 10); pool = shuffle(pool);
-    } else if (!q.sample) pool = shuffle(pool);
+    } else if (!q.sample && !q.set) pool = shuffle(pool);
     const timed = q.mode === 'timed';
-    ex = { key, ids: pool.map(x => x.id), i: 0, ans: {}, timed, end: timed ? Date.now() + pool.length * 108e3 : 0, done: false, sample: !!q.sample, title: q.sim ? 'Câu tương tự ' + q.sim : q.err && ERR[q.err] ? 'Ôn lỗi ' + ERR[q.err][0] : q.sample ? 'Mẫu duyệt 20 câu' : q.id ? 'Câu ' + q.id : q.los ? 'LOS ' + shortLos(q.los) : (timed ? 'Đề thử' : 'Luyện MCQ') };
+    ex = { key, ids: pool.map(x => x.id), i: q.set && q.start ? Math.max(0, pool.findIndex(x => x.id === q.start)) : 0, ans: {}, timed, end: timed ? Date.now() + pool.length * 108e3 : 0, done: false, sample: !!q.sample, title: q.set ? (q.wrong ? 'Câu sai · ' : '') + bankName(String(q.set).split('|')[0]) + (q.tp ? ' · ' + q.tp : '') : q.sim ? 'Câu tương tự ' + q.sim : q.err && ERR[q.err] ? 'Ôn lỗi ' + ERR[q.err][0] : q.sample ? 'Mẫu duyệt 20 câu' : q.id ? 'Câu ' + q.id : q.los ? 'LOS ' + shortLos(q.los) : (timed ? 'Đề thử' : 'Luyện MCQ') };
   }
   drawQ();
 });

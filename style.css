@@ -171,3 +171,8 @@ body.wide main{max-width:1320px}
 .tstep p{margin:4px 0}
 .tstep ul{margin:4px 0;padding-left:18px}
 .tutor .pill{white-space:normal;max-width:100%}
+/* v1.12.0 ngân hàng theo bộ đề */
+.bkgrid{display:flex;flex-wrap:wrap;gap:6px}
+.bk{min-width:38px;height:34px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;font-size:13px;text-decoration:none;color:inherit;background:var(--card,#fff)}
+.bk.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.bk.bad{background:var(--bad);border-color:var(--bad);color:#fff}
