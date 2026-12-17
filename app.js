@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -97,6 +97,16 @@ function srcPill(r, kind) {
   if (!r) return '';
   const [label, cls] = SRC[srcType(r, kind)];
   return `<span class="pill ${cls}" title="${esc(r.source || label)}">${esc(label)}</span>`;
+}
+/* Mục tiêu IMA song ngữ (v1.13.0): mỗi mục tiêu có câu tiếng Anh, nút nghe và nghĩa tiếng Việt */
+function objBlock(ls) {
+  if (!ls) return '';
+  const vi = String(ls.objectives_vi || '').split('\n').map(s => s.trim()).filter(Boolean);
+  const en = String(ls.objectives_en || '').split('\n').map(s => s.trim()).filter(Boolean);
+  if (en.length !== vi.length) return bullets(ls.objectives_vi);
+  const sp = t => t.replace(/\s*\((?:slides?|Royal|Figure|table)[^)]*\)/gi, ''); // không đọc số slide
+  return `<div class="row small" style="margin-bottom:6px">${sayBtns(en.map(sp).join(' '), 'tất cả mục tiêu')}<span class="muted">Nghe cả đoạn</span>${aiPill('Tiếng Anh do AI viết – cần xác minh')}</div>
+  <ol class="objs">${en.map((e, i) => `<li><p class="en" style="margin:0">${spk(e)} ${sayBtns(sp(e), 'mục tiêu ' + (i + 1))}</p><p class="vi small" style="margin:2px 0 0">${esc(vi[i])}</p></li>`).join('')}</ol>`;
 }
 function aiPill(text = 'AI dịch – cần xác minh') { return `<span class="pill warn">${esc(text)}</span>`; }
 
@@ -1122,7 +1132,7 @@ function lessonHtml(code) {
   const head = `<div class="card"><div class="row"><b>${esc(shortLos(code))}</b>${ls ? `<span class="pill ok">${esc(ls.focus || T)}</span>` : ''}${coverPill(l.coverage)}${ls ? srcPill(ls) : ''}${ls?.review_status ? `<span class="pill ${/^Đã duyệt/.test(ls.review_status) ? 'ok' : 'warn'}">${esc(ls.review_status)}</span>` : ''}</div>
     <h2 class="en" style="margin:8px 0 2px">${spk(l.title_en)} ${sayBtns(l.title_en)}</h2><p class="vi" style="margin:0">${esc(l.title_vi)}</p></div>`;
   const body = [
-    part(1, 'Mục tiêu học tập', ls ? bullets(ls.objectives_vi) : '', T),
+    part(1, 'Mục tiêu học tập', objBlock(ls), T),
     part(2, 'Tóm tắt tiếng Anh', splitSent(l.summary_en).map(s => `<p class="en">${spk(s)} ${sayBtns(s)}</p>`).join(''), T),
     part(3, 'Tóm tắt tiếng Việt', `<p>${esc(l.summary_vi)}</p>`, T),
     part(4, 'Khái niệm và từ vựng chính', (cs.length ? `<div class="chips">${cs.map(c => conceptChip(c.id)).join('')}</div>` : '') + (vs.length ? `<ul class="list">${vs.slice(0, 12).map(wordRow).join('')}</ul>` : ''), T),
@@ -1196,7 +1206,7 @@ function lessonHtmlSt(code) {
   const head = `<div class="card"><div class="row"><b>${esc(shortLos(code))}</b><span class="pill ok">${esc(ls.focus || T)}</span>${coverPill(l.coverage)}${ls.los ? srcPill(ls) : ''}${ls.review_status ? `<span class="pill ${/^Đã duyệt/.test(ls.review_status) ? 'ok' : 'warn'}">${esc(ls.review_status)}</span>` : ''}</div>
     <h2 class="en" style="margin:8px 0 2px">${spk(l.title_en)} ${sayBtns(l.title_en)}</h2><p class="vi" style="margin:0">${esc(l.title_vi)}</p></div>`;
   const P = [
-    ['Mục tiêu và tóm tắt LOS', bullets(ls.objectives_vi) + `<h4>LOS (tiếng Anh) ${aiPill('AI tóm tắt – cần xác minh')}</h4>` + splitSent(l.summary_en).map(s => `<p class="en">${spk(s)} ${sayBtns(s)}</p>`).join('') + kpVi(l.summary_vi), T],
+    ['Mục tiêu và tóm tắt LOS', objBlock(ls) + `<h4>LOS (tiếng Anh) ${aiPill('AI tóm tắt – cần xác minh')}</h4>` + splitSent(l.summary_en).map(s => `<p class="en">${spk(s)} ${sayBtns(s)}</p>`).join('') + kpVi(l.summary_vi), T],
     ['Bài giảng Smart Train (song ngữ từng câu)', viCtl() + kpLecture(code), T],
     ['Công thức', fs.length ? fs.map(f => fmlBox(f)).join('') : '<p class="muted">LOS này không có công thức tính riêng; trọng tâm là khái niệm, phân loại và cách đọc báo cáo.</p>', T],
     ['Ví dụ số và bút toán', ls.journal_vi ? paras(ls.journal_vi) + `<div class="small">${aiPill('Diễn giải của AI – số tự đặt, cần xác minh')}</div>` : '', T],

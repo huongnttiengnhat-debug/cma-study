@@ -176,3 +176,6 @@ body.wide main{max-width:1320px}
 .bk{min-width:38px;height:34px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;font-size:13px;text-decoration:none;color:inherit;background:var(--card,#fff)}
 .bk.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 .bk.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+/* v1.13.0 mục tiêu IMA song ngữ */
+.objs{margin:0;padding-left:22px}
+.objs li{margin:0 0 10px}
