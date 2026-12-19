@@ -179,3 +179,22 @@ body.wide main{max-width:1320px}
 /* v1.13.0 mục tiêu IMA song ngữ */
 .objs{margin:0;padding-left:22px}
 .objs li{margin:0 0 10px}
+/* v1.14.0 – Tải / In bài học */
+.prtitle{padding:4px 0 10px;border-bottom:2px solid var(--brand);margin-bottom:12px}
+.prdoc.novi .vi,.prdoc.novi .kvd,.prdoc.novi .kvi{display:none!important}
+.prdoc.noans .simq details{display:none}
+.prdoc .seg.vilv{display:none}
+@media print{
+  :root,:root[data-theme="dark"],:root:not([data-theme="light"]){--bg:#fff;--card:#fff;--ink:#000;--muted:#444;--line:#bbb;--brand:#1F4E79;--brand-2:#2F6FA8;--ok:#1E7B4F;--ok-bg:#fff;--bad:#B42318;--bad-bg:#fff;--warn:#8A5A00;--warn-bg:#fff}
+  html,body{background:#fff!important;color:#000;font-size:12pt}
+  body{padding:0!important}
+  header.top,nav.tabs,#toast,#update,.noprint,button.say,.stabs,.seg.vilv{display:none!important}
+  main{max-width:none!important;padding:0!important}
+  .card,.part{border:1px solid #bbb;box-shadow:none;break-inside:auto}
+  .part summary{list-style:none;font-weight:600}
+  .part summary::-webkit-details-marker{display:none}
+  .prlos.brk{break-before:page}
+  h2,h3,h4,summary{break-after:avoid}
+  a{color:inherit;text-decoration:none}
+  @page{margin:14mm 12mm}
+}

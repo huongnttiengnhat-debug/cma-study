@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.14.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -105,7 +105,7 @@ function objBlock(ls) {
   const en = String(ls.objectives_en || '').split('\n').map(s => s.trim()).filter(Boolean);
   if (en.length !== vi.length) return bullets(ls.objectives_vi);
   const sp = t => t.replace(/\s*\((?:slides?|Royal|Figure|table)[^)]*\)/gi, ''); // không đọc số slide
-  return `<div class="row small" style="margin-bottom:6px">${sayBtns(en.map(sp).join(' '), 'tất cả mục tiêu')}<span class="muted">Nghe cả đoạn</span>${aiPill('Tiếng Anh do AI viết – cần xác minh')}</div>
+  return `<div class="row small" style="margin-bottom:6px">${sayBtns(en.map(sp).join(' '), 'tất cả mục tiêu')}<span class="muted noprint">Nghe cả đoạn</span>${aiPill('Tiếng Anh do AI viết – cần xác minh')}</div>
   <ol class="objs">${en.map((e, i) => `<li><p class="en" style="margin:0">${spk(e)} ${sayBtns(sp(e), 'mục tiêu ' + (i + 1))}</p><p class="vi small" style="margin:2px 0 0">${esc(vi[i])}</p></li>`).join('')}</ol>`;
 }
 function aiPill(text = 'AI dịch – cần xác minh') { return `<span class="pill warn">${esc(text)}</span>`; }
@@ -1130,7 +1130,7 @@ function lessonHtml(code) {
   const bank = ls ? ids(ls.quiz_ids).filter(id => S.byId.mcq[id]) : [];
   const T = 'Trọng tâm thi', X = 'Mở rộng CFO';
   const head = `<div class="card"><div class="row"><b>${esc(shortLos(code))}</b>${ls ? `<span class="pill ok">${esc(ls.focus || T)}</span>` : ''}${coverPill(l.coverage)}${ls ? srcPill(ls) : ''}${ls?.review_status ? `<span class="pill ${/^Đã duyệt/.test(ls.review_status) ? 'ok' : 'warn'}">${esc(ls.review_status)}</span>` : ''}</div>
-    <h2 class="en" style="margin:8px 0 2px">${spk(l.title_en)} ${sayBtns(l.title_en)}</h2><p class="vi" style="margin:0">${esc(l.title_vi)}</p></div>`;
+    <h2 class="en" style="margin:8px 0 2px">${spk(l.title_en)} ${sayBtns(l.title_en)}</h2><p class="vi" style="margin:0">${esc(l.title_vi)}</p>${prBtn(code)}</div>`;
   const body = [
     part(1, 'Mục tiêu học tập', objBlock(ls), T),
     part(2, 'Tóm tắt tiếng Anh', splitSent(l.summary_en).map(s => `<p class="en">${spk(s)} ${sayBtns(s)}</p>`).join(''), T),
@@ -1204,7 +1204,7 @@ function lessonHtmlSt(code) {
   const bank = ids(ls.quiz_ids).filter(id => S.byId.mcq[id]);
   const T = 'Trọng tâm thi', X = 'Mở rộng CFO';
   const head = `<div class="card"><div class="row"><b>${esc(shortLos(code))}</b><span class="pill ok">${esc(ls.focus || T)}</span>${coverPill(l.coverage)}${ls.los ? srcPill(ls) : ''}${ls.review_status ? `<span class="pill ${/^Đã duyệt/.test(ls.review_status) ? 'ok' : 'warn'}">${esc(ls.review_status)}</span>` : ''}</div>
-    <h2 class="en" style="margin:8px 0 2px">${spk(l.title_en)} ${sayBtns(l.title_en)}</h2><p class="vi" style="margin:0">${esc(l.title_vi)}</p></div>`;
+    <h2 class="en" style="margin:8px 0 2px">${spk(l.title_en)} ${sayBtns(l.title_en)}</h2><p class="vi" style="margin:0">${esc(l.title_vi)}</p>${prBtn(code)}</div>`;
   const P = [
     ['Mục tiêu và tóm tắt LOS', objBlock(ls) + `<h4>LOS (tiếng Anh) ${aiPill('AI tóm tắt – cần xác minh')}</h4>` + splitSent(l.summary_en).map(s => `<p class="en">${spk(s)} ${sayBtns(s)}</p>`).join('') + kpVi(l.summary_vi), T],
     ['Bài giảng Smart Train (song ngữ từng câu)', viCtl() + kpLecture(code), T],
@@ -1267,6 +1267,42 @@ on(/^\/study\/(.+)$/, ([code]) => {
     b.onclick = () => { if (S.prog.lesson[code]) delete S.prog.lesson[code]; else { S.prog.lesson[code] = { d: today() }; logStudy('lesson'); } saveProg(); $('#pLesson').innerHTML = lessonHtml(code); bindLesson(); };
   };
   bindLesson(); drawStudyQ();
+});
+/* ---------- v1.14.0 – Tải / In bài học: trang in gọn (mở hết các phần), dùng "Lưu dưới dạng PDF" của trình duyệt ---------- */
+const prBtn = code => `<div class="row noprint" style="margin-top:8px"><a class="pill" href="#/print/${encodeURIComponent(code)}">🖨 Tải / In bài này</a><a class="pill" href="#/print/${encodeURIComponent(code.split('.').slice(0, 3).join('.'))}">🖨 In cả nhóm ${esc(code.split('.').slice(1, 3).join('.'))}</a></div>`;
+function prList(code) {
+  const ls = S.data.los.filter(l => l.los === code || l.los.startsWith(code + '.'));
+  return ls.sort((a, b) => losOrder(a.los) - losOrder(b.los)).map(l => l.los);
+}
+on(/^\/print\/(.+)$/, ([code]) => {
+  const list = prList(code); if (!list.length) return render('<p>Không tìm thấy LOS.</p>');
+  const one = list.length === 1, name = one ? shortLos(list[0]) + ' – ' + (S.byLos[list[0]].title_vi || '') : (LOS_GROUPS[code] || code);
+  setTitle('In ' + (one ? shortLos(list[0]) : code.split('.').slice(1).join('.')));
+  const o = S.settings.print = Object.assign({ vi: 1, ans: 1, con: 0 }, S.settings.print || {});
+  const conc = c => { const cs = S.data.concepts.filter(x => x.los === c); return cs.length ? `<details class="part pr-con" open><summary><span class="pn">+</span>Thẻ khái niệm (${cs.length})</summary><div class="pb">${cs.map(x => conceptCard(x, false)).join('')}</div></details>` : ''; };
+  render(`
+  <div class="card noprint">
+    <b>🖨 Tải / In: ${esc(name)}</b> <span class="muted small">· ${list.length} bài</span>
+    <p class="small" style="margin:6px 0">Bấm <b>In / Lưu PDF</b>, ở ô <b>Máy in</b> chọn <b>Lưu dưới dạng PDF</b> (Save as PDF) để tải file về máy. Trên iPhone: bấm nút In, chạm 2 ngón mở rộng trang xem trước, rồi chọn Chia sẻ → Lưu vào Tệp.</p>
+    <div class="row small">
+      <label><input type="checkbox" id="prVi" ${o.vi ? 'checked' : ''}> Kèm tiếng Việt</label>
+      <label><input type="checkbox" id="prAns" ${o.ans ? 'checked' : ''}> Kèm đáp án câu ôn tập</label>
+      <label><input type="checkbox" id="prCon" ${o.con ? 'checked' : ''}> Kèm thẻ khái niệm</label>
+    </div>
+    <div class="row" style="margin-top:8px"><button class="primary" id="prGo">🖨 In / Lưu PDF</button><a class="pill" href="#/study/${encodeURIComponent(list[0])}">‹ Về bài học</a></div>
+  </div>
+  <div id="prDoc" class="prdoc${o.vi ? '' : ' novi'}${o.ans ? '' : ' noans'}">
+    <div class="prtitle"><b>CMA Part 1 – ${esc(name)}</b><br><span class="small muted">In từ CMA Study v${APP_VERSION} ngày ${esc(today())}. Phần gắn nhãn AI cần xác minh; nội dung Smart Train chỉ dùng cá nhân.</span></div>
+    ${list.map((c, i) => `<article class="prlos${i ? ' brk' : ''}">${lessonHtml(c)}${o.con ? conc(c) : ''}</article>`).join('')}
+  </div>`);
+  const doc = $('#prDoc');
+  $$('#lsDone', doc).forEach(b => { const r = b.closest('.row'); if (r) r.hidden = true; });
+  $$('details', doc).forEach(d => d.open = true);
+  const save = () => { o.vi = +$('#prVi').checked; o.ans = +$('#prAns').checked; o.con = +$('#prCon').checked; saveSettings(); };
+  $('#prVi').onchange = () => { save(); doc.classList.toggle('novi', !o.vi); };
+  $('#prAns').onchange = () => { save(); doc.classList.toggle('noans', !o.ans); };
+  $('#prCon').onchange = () => { save(); route(); };
+  $('#prGo').onclick = () => { $$('details', doc).forEach(d => d.open = true); window.print(); };
 });
 function drawStudyQ() {
   const box = $('#pPractice'); if (!box) return;
