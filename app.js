@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.14.0';
+const APP_VERSION = '1.15.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -316,23 +316,37 @@ const TTS = {
     const load = () => { this.voices = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang)); };
     load(); speechSynthesis.addEventListener?.('voiceschanged', () => { load(); if (location.hash.startsWith('#/data')) route(); });
   },
-  voice() {
+  /* v1.15.0 – xếp hạng giọng: giọng "Natural" (Edge, nơ-ron) tự nhiên nhất, rồi Google, rồi giọng cài sẵn của máy */
+  rank(v) {
+    const n = v.name;
+    if (/Natural/i.test(n)) { const i = [/Ava/, /Andrew/, /Emma/, /Brian/, /Jenny/, /Aria/, /Guy/, /Michelle/, /Christopher/, /Eric/].findIndex(r => r.test(n)); return 100 + (i < 0 ? 0 : 20 - i); }
+    if (/Premium|Enhanced|Neural|Siri/i.test(n)) return 90;
+    if (/Google US English/i.test(n)) return 80;
+    if (/Samantha|Ava|Allison|Susan|Tom/i.test(n)) return 60;
+    if (/Zira|David|Mark/i.test(n)) return 20;
+    return v.localService ? 30 : 40;
+  },
+  natural(v) { return !!v && this.rank(v) >= 80; },
+  usable(v) { return v && (v.localService || navigator.onLine !== false); },
+  sorted() { return this.voices.slice().sort((a, b) => this.rank(b) - this.rank(a) || a.name.localeCompare(b.name)); },
+  best(localOnly) { return this.sorted().find(v => localOnly ? v.localService : this.usable(v)) || null; },
+  voice(localOnly) {
     if (!this.voices.length) return null;
     const saved = this.voices.find(v => v.name === S.settings.voice);
-    if (saved) return saved;
-    const pref = [/Aria|Jenny|Guy|Ava|Andrew|Emma/i, /Google US English/i, /Samantha/i, /Zira|David|Mark/i];
-    const local = this.voices.filter(v => v.localService);
-    for (const p of pref) { const v = local.find(x => p.test(x.name)); if (v) return v; }
-    return local[0] || this.voices[0];
+    if (saved && (localOnly ? saved.localService : this.usable(saved))) return saved;
+    return this.best(localOnly) || this.voices[0];
   },
   clean(t) { return String(t).replace(/<IR>/g, 'I R').replace(/\s+/g, ' ').trim(); },
-  speak(text, { slow = false, onend, onstart } = {}) {
+  speak(text, { slow = false, onend, onstart, voice, _local } = {}) {
     if (!this.ok) { toast('Thiết bị này không hỗ trợ giọng đọc.'); onend && onend(); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(this.clean(text));
-    const v = this.voice(); if (v) u.voice = v;
+    const v = (voice && this.voices.find(x => x.name === voice)) || this.voice(_local); if (v) u.voice = v;
     u.lang = 'en-US'; u.rate = slow ? +S.settings.slow : +S.settings.rate;
-    u.onend = () => onend && onend(); u.onerror = () => onend && onend(); u.onstart = () => onstart && onstart();
+    let started = false;
+    u.onend = () => onend && onend(); u.onstart = () => { started = true; onstart && onstart(); };
+    /* giọng cần mạng bị lỗi (mất mạng) → đọc lại bằng giọng offline của máy */
+    u.onerror = e => { if (v && !v.localService && !started && !_local && !/interrupted|canceled/.test(e.error || '') && this.best(true)) this.speak(text, { slow, onend, onstart, _local: 1 }); else onend && onend(); };
     speechSynthesis.speak(u);
     if (speechSynthesis.paused) speechSynthesis.resume();
   },
@@ -1771,6 +1785,18 @@ function download(name, text, type = 'application/json') {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 let impMsg = '';
+/* v1.15.0 – tên giọng gọn và gợi ý giọng tự nhiên hơn */
+const vName = v => String(v.name).replace(/^Microsoft\s+/i, '').replace(/\s*-\s*English \(United States\)/i, '').replace(/Online \(Natural\)/i, '(Natural)');
+function voiceHint() {
+  if (!TTS.voices.length) return '';
+  const cur = TTS.voice(), best = TTS.best();
+  if (best && TTS.natural(best) && cur && !TTS.natural(cur)) return `<div class="note small">Máy có giọng tự nhiên hơn: <b>${esc(vName(best))}</b>. <button type="button" class="say" data-say="Goodwill impairment is tested at the reporting unit level." data-voice="${esc(best.name)}">🔊 Nghe thử</button> <button type="button" id="vUseBest">Dùng giọng này</button></div>`;
+  if (!TTS.voices.some(x => TTS.natural(x))) {
+    const ua = navigator.userAgent, edge = /Edg\//.test(ua), win = /Windows/.test(ua), mac = /Mac OS|iPhone|iPad/.test(ua), and = /Android/.test(ua);
+    return `<div class="note small">Máy này chưa có giọng đọc tự nhiên. ${win && !edge ? 'Trên Windows, mở tool bằng <b>Microsoft Edge</b> sẽ có giọng Ava, Andrew, Emma (Natural) rất tự nhiên.' : win ? 'Kiểm tra máy đang có mạng, giọng Natural của Edge cần mạng.' : mac ? 'Vào Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói › English (US), tải giọng có chữ "Nâng cao" hoặc "Cao cấp" (ví dụ Ava), rồi mở lại tool.' : and ? 'Dùng Chrome và có mạng để có giọng Google US English; hoặc vào Cài đặt › Chuyển văn bản thành giọng nói, tải giọng English (US) chất lượng cao.' : ''}</div>`;
+  }
+  return '';
+}
 on(/^\/data$/, async () => {
   setTitle('Dữ liệu & cài đặt');
   const cnt = t => [S.data[t].filter(r => r._src === 'pub').length, S.data[t].filter(r => r._src === 'imp').length];
@@ -1804,12 +1830,14 @@ on(/^\/data$/, async () => {
   <h3 id="voice">Giọng đọc</h3>
   <div class="card">
     ${!TTS.ok ? '<p class="note">Trình duyệt không hỗ trợ giọng đọc.</p>' : TTS.voices.length ? `
-    <div class="row"><label>Giọng: <select id="vSel">${TTS.voices.map(x => `<option value="${esc(x.name)}" ${v && v.name === x.name ? 'selected' : ''}>${esc(x.name)}${x.localService ? ' · offline' : ' · cần mạng'}</option>`).join('')}</select></label></div>` :
+    ${voiceHint()}
+    <div class="row"><label>Giọng: <select id="vSel"><option value="" ${S.settings.voice ? '' : 'selected'}>Tự động – giọng tự nhiên nhất${TTS.best() ? ' (' + esc(vName(TTS.best())) + ')' : ''}</option>${TTS.sorted().map(x => `<option value="${esc(x.name)}" ${S.settings.voice === x.name ? 'selected' : ''}>${TTS.natural(x) ? '★ ' : ''}${esc(vName(x))}${x.localService ? ' · offline' : ' · cần mạng'}</option>`).join('')}</select></label></div>
+    <p class="small muted" style="margin:4px 0">Đang dùng: <b>${esc(v ? vName(v) : '')}</b>${v && TTS.natural(v) ? ' <span class="pill ok">tự nhiên</span>' : ''}${v && !v.localService ? ' · khi mất mạng tool tự chuyển sang giọng offline' : ''}. Dấu ★ là giọng tự nhiên.</p>` :
       '<p class="note small">Chưa thấy giọng tiếng Anh (Mỹ). Windows: Settings › Time & language › Speech › Add voices › English (United States). Android: Cài đặt › Hệ thống › Ngôn ngữ › Chuyển văn bản thành giọng nói › Công cụ của Google › tải "English (United States)". iPhone: Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói › English › chọn giọng và tải về.</p>'}
     <div class="row" style="margin-top:8px"><label>Tốc độ thường <input type="range" id="rN" min="0.7" max="1.2" step="0.05" value="${S.settings.rate}"></label><span id="rNv">${S.settings.rate}×</span></div>
     <div class="row"><label>Tốc độ chậm <input type="range" id="rS" min="0.4" max="0.9" step="0.05" value="${S.settings.slow}"></label><span id="rSv">${S.settings.slow}×</span></div>
     <div class="row"><button class="say" data-say="Goodwill impairment is tested at the reporting unit level.">🔊 Thử giọng</button><button class="say" data-slow="1" data-say="Goodwill impairment is tested at the reporting unit level.">🐢 Thử chậm</button></div>
-    <p class="small muted">Chọn giọng có chữ "offline" để nghe được khi không có mạng.</p>
+    <p class="small muted">Giọng ★ tự nhiên cần có mạng; giọng "offline" nghe được cả khi không có mạng.</p>
   </div>
 
   <h3>Cài đặt học</h3>
@@ -1843,7 +1871,8 @@ on(/^\/data$/, async () => {
   $('#clrImp').onclick = async () => { if (!confirm('Xóa toàn bộ dữ liệu chị đã nhập (kể cả câu Gleim)? Tiến độ vẫn giữ.')) return; S.imp = {}; await store.set('imp', S.imp); rebuild(); route(); };
   $('#clrProg').onclick = async () => { if (!confirm('Xóa toàn bộ tiến độ học? Nên sao lưu trước.' + (S.settings.syncOn ? ' Đang bật đồng bộ: lần đồng bộ sau sẽ tải lại tiến độ trên mạng; muốn xóa hẳn thì đăng xuất đồng bộ trước.' : ''))) return; S.prog = { srs: {}, mcq: {}, dict: {}, cbq: {}, newDay: { d: '', n: 0 }, log: {}, tr: {}, explain: {}, viStat: {}, lesson: {} }; migrateProg(S.prog); S.prog.vHad = false; await store.set('prog', S.prog); route(); };
   const bind = (id, k, f = x => x) => { const el = $('#' + id); if (el) el.onchange = e => { S.settings[k] = f(e.target.type === 'checkbox' ? e.target.checked : e.target.value); saveSettings(); }; };
-  bind('vSel', 'voice'); bind('exD', 'examDate'); bind('npd', 'newPerDay', x => Math.max(0, +x || 0)); bind('aSp', 'autoSpeak'); bind('thm', 'theme');
+  bind('vSel', 'voice'); $('#vSel') && $('#vSel').addEventListener('change', () => route());
+  $('#vUseBest') && ($('#vUseBest').onclick = () => { S.settings.voice = TTS.best().name; saveSettings(); toast('Đã chuyển sang ' + vName(TTS.best())); route(); }); bind('exD', 'examDate'); bind('npd', 'newPerDay', x => Math.max(0, +x || 0)); bind('aSp', 'autoSpeak'); bind('thm', 'theme');
   $('#viLv').onchange = e => { setViLevel(+e.target.value); $('#viNote').textContent = VI_LEVEL_NOTE[viLv()]; };
   $('#rN').oninput = e => { S.settings.rate = +e.target.value; $('#rNv').textContent = e.target.value + '×'; saveSettings(); };
   $('#rS').oninput = e => { S.settings.slow = +e.target.value; $('#rSv').textContent = e.target.value + '×'; saveSettings(); };
@@ -2356,7 +2385,7 @@ setInterval(() => { if (document.visibilityState === 'visible') syncAuto(); }, 5
 /* ---------- global events ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-say]');
-  if (b) { e.preventDefault(); e.stopPropagation(); TTS.speak(b.dataset.say, { slow: !!b.dataset.slow }); return; }
+  if (b) { e.preventDefault(); e.stopPropagation(); TTS.speak(b.dataset.say, { slow: !!b.dataset.slow, voice: b.dataset.voice }); return; }
   const lv = e.target.closest('[data-vilv]');
   if (lv) { e.preventDefault(); setViLevel(+lv.dataset.vilv); route(); return; }
   const w = e.target.closest('.w');
