@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.20.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -1030,7 +1030,7 @@ on(/^\/know\/(.+)$/, ([code]) => {
     <details ${viLv() === 1 ? 'open' : ''}><summary>Bản tiếng Việt</summary><p>${esc(l.summary_vi)}</p></details>
   </div>
   ${kpRowsOf(code).length ? `<div class="card"><div class="row"><h3 style="margin:0;flex:1">Bài giảng Smart Train</h3>${kpPill('st')}</div>${viCtl()}${kpLecture(code)}</div>
-  ${kpSupplement(code) ? `<div class="card"><h3 style="margin-top:0">Bổ sung theo IMA và ghi chú lệch</h3>${kpSupplement(code)}</div>` : ''}` : ''}
+  ${kpSupplement(code) ? `<div class="card"><h3 style="margin-top:0">Bổ sung và ghi chú lệch</h3>${kpSupplement(code)}</div>` : ''}` : ''}
   ${l.smarttrain_ref ? `<div class="card"><div class="row"><h3 style="margin:0;flex:1">Smart Train</h3><span class="pill">${esc(SRC.st[0])}</span></div><p>${esc(l.smarttrain_ref)}</p></div>` : ''}
   ${l.vas_compare ? `<div class="card"><h3 style="margin-top:0">So sánh với VAS</h3><p>${esc(l.vas_compare)}</p></div>` : ''}
   ${l.ifrs_compare ? `<div class="card"><h3 style="margin-top:0">US GAAP và IFRS</h3><p>${esc(l.ifrs_compare)}</p></div>` : ''}
@@ -1186,8 +1186,8 @@ function lessonHtml(code) {
 }
 
 /* ---------- v1.3 – bài giảng Smart Train theo slide + bổ sung IMA (sheet "kparts") ---------- */
-/* block: st = nội dung slide (chỉ trong file riêng), ai = lời giải/diễn giải của AI, ima = bổ sung theo IMA, note = ghi chú lệch */
-const KP_BLOCK = { st: ['Smart Train', ''], ima: ['Bổ sung theo IMA', 'ok'], note: ['Ghi chú lệch', 'bad'], ai: ['Diễn giải của AI – cần xác minh', 'warn'] };
+/* block: st = nội dung slide (chỉ trong file riêng), ai = lời giải/diễn giải của AI, ima = bổ sung theo IMA, note = ghi chú lệch, ext = tham khảo tài liệu ngoài, AI viết lại (v1.20.0) */
+const KP_BLOCK = { st: ['Smart Train', ''], ima: ['Bổ sung theo IMA', 'ok'], note: ['Ghi chú lệch', 'bad'], ai: ['Diễn giải của AI – cần xác minh', 'warn'], ext: ['Tài liệu ngoài, AI viết lại – cần xác minh', 'warn'] };
 /* slide có thể là số (deck chính) hoặc nhãn như "Royal tr.12" (deck Royal cũ): nhãn xếp sau slide số */
 function kpSn(x) { const n = +x; return isNaN(n) ? 1000 + (parseInt(String(x).replace(/\D+/g, '')) || 0) : n; }
 const kpSlideLbl = k => /^\d+$/.test(k) ? 'Slide ' + k : k;
@@ -1209,6 +1209,7 @@ function kpTable(en, vi) {
 }
 function kpLine(r) {
   const k = r.kind || 'p';
+  if (k === 'fig') return FIGS[r.en] || '';
   if (k === 'table') return `<div class="kl ktb">${kpTable(r.en, r.vi)}</div>`;
   if (k === 'h') return `<div class="kl kh"><h4 class="en">${spk(r.en)} ${sayBtns(r.en)}</h4>${r.vi ? `<div class="vi">${esc(r.vi)}</div>` : ''}</div>`;
   if (k === 'ans') return `<details class="kl kans"><summary>Lời giải ${kpPill('ai')}</summary><p class="en">${kpSents(r.en)}</p>${r.vi ? `<div class="vi kvi">${esc(r.vi)}</div>` : ''}</details>`;
@@ -1225,7 +1226,7 @@ function kpLecture(code) {
 }
 function kpSupplement(code) {
   const rows = kpRowsOf(code).filter(r => !(r.slide && r.slide !== '') || r.block === 'note').filter(r => r.block !== 'st');
-  return kpGroups(rows, r => r.block).map(g => `<div class="kslide"><div class="row small">${kpPill(g.k)}</div>${g.rows.map(kpLine).join('')}</div>`).join('');
+  return kpGroups(rows, r => r.block).map(g => `<div class="kslide"><div class="row small">${kpPill(g.k)}</div>${g.rows.map(kpLine).join('')}${g.k === 'ext' ? `<p class="small muted">${esc(g.rows[0].ref)}</p>` : ''}</div>`).join('');
 }
 function kpCount(code) { const r = kpRowsOf(code); return { st: new Set(r.filter(x => x.block === 'st').map(x => x.slide)).size, sup: r.filter(x => x.block !== 'st').length }; }
 function lessonHtmlSt(code) {
@@ -1243,7 +1244,7 @@ function lessonHtmlSt(code) {
     ['Bài giảng Smart Train (song ngữ từng câu)', viCtl() + kpLecture(code), T],
     ['Công thức', fs.length ? fs.map(f => fmlBox(f)).join('') : '<p class="muted">LOS này không có công thức tính riêng; trọng tâm là khái niệm, phân loại và cách đọc báo cáo.</p>', T],
     ['Ví dụ số và bút toán', ls.journal_vi ? paras(ls.journal_vi) + `<div class="small">${aiPill('Diễn giải của AI – số tự đặt, cần xác minh')}</div>` : '', T],
-    ['Bổ sung theo IMA và ghi chú lệch', kpSupplement(code), T],
+    ['Bổ sung và ghi chú lệch', kpSupplement(code), T],
     ['Khái niệm và từ vựng chính', (cs.length ? `<div class="chips">${cs.map(c => conceptChip(c.id)).join('')}</div>` : '') + (vs.length ? `<ul class="list">${vs.slice(0, 12).map(wordRow).join('')}</ul>` : ''), T],
     [secOf(code) === 'A' ? 'US GAAP, IFRS và VAS' : 'Chuẩn mực và thực tế Việt Nam', (l.ifrs_compare ? `<p>${esc(l.ifrs_compare)}</p>` : '') + paras(ls.ifrs_detail_vi) + (ls.vas_detail_vi ? `<h4>${secOf(code) === 'A' ? 'So sánh với VAS' : 'Liên hệ quy định Việt Nam'} ${aiPill('Cần xác minh')}</h4>` + paras(ls.vas_detail_vi) : ''), T],
     ['Ứng dụng cho CFO (Phú Cường, cọc bê tông)', bullets(ls.cfo_vi), X],
@@ -1251,7 +1252,7 @@ function lessonHtmlSt(code) {
     ['Câu hỏi ôn tập', sims.map((q, i) => `<div class="simq"><p class="en"><b>${i + 1}.</b> ${spk(q.q)} ${sayBtns(q.q)}</p>${['A', 'B', 'C', 'D'].map(k => `<div class="small">${k}. ${esc(q[k])}</div>`).join('')}
         <details><summary>Đáp án</summary><p><b>${esc(q.answer)}</b> – ${esc(q.explain_vi)}</p></details><div class="small">${aiPill('Câu mô phỏng – AI viết, cần xác minh')}</div></div>`).join('')
       + (bank.length ? `<p class="small" style="margin-top:10px">Câu trong ngân hàng nên làm: ${bank.map(id => `<a class="chip" href="#/exam/mcq?id=${encodeURIComponent(id)}">${esc(id)} · ${DIFF_VI[S.byId.mcq[id].difficulty] || ''}</a>`).join(' ')}</p>` : ''), T],
-    ['Nguồn và nhãn', `<p>${kpPill('st')} nội dung slide Smart Train chị cung cấp, chép nguyên văn tiếng Anh, AI dịch tiếng Việt.</p><p>${kpPill('ima')} phần LOS IMA 01/09/2024 yêu cầu mà slide chưa có; AI soạn, cần chị xác minh.</p><p>${kpPill('note')} chỗ slide khác quy định hiện hành.</p><p>${kpPill('ai')} lời giải, ví dụ số, liên hệ VAS và CFO do AI viết.</p>`, '']
+    ['Nguồn và nhãn', `<p>${kpPill('st')} nội dung slide Smart Train chị cung cấp, chép nguyên văn tiếng Anh, AI dịch tiếng Việt.</p><p>${kpPill('ima')} phần LOS IMA 01/09/2024 yêu cầu mà slide chưa có; AI soạn, cần chị xác minh.</p><p>${kpPill('ext')} ý tham khảo từ sách ngoài Smart Train, AI viết lại, ví dụ tự đặt.</p><p>${kpPill('note')} chỗ slide khác quy định hiện hành.</p><p>${kpPill('ai')} lời giải, ví dụ số, liên hệ VAS và CFO do AI viết.</p>`, '']
   ].filter(p => p[1]);
   return head + P.map((p, i) => part(i + 1, p[0], p[1], p[2])).join('') + `<div class="row"><button class="${S.prog.lesson[code] ? '' : 'primary'}" id="lsDone">${S.prog.lesson[code] ? '✓ Đã học ngày ' + esc(S.prog.lesson[code].d) : 'Đánh dấu đã học'}</button></div>`;
 }
@@ -1539,6 +1540,9 @@ on(/^\/exam\/mcq$/, (_, q) => {
 });
 /* Hình minh họa vẽ sẵn cho câu có ký hiệu (cột figure trong file dữ liệu) */
 const FIGS = {
+  'qc-control': `<svg viewBox="0 0 320 150" width="340" style="max-width:100%;display:block;margin:10px 0" role="img" aria-label="Biểu đồ kiểm soát: các điểm nằm giữa giới hạn trên và dưới, một điểm vượt giới hạn trên" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M36 8V126H290"/><path d="M36 38H290M36 104H290" stroke-dasharray="5 4"/><path d="M36 71H290" opacity=".5"/><path d="M50 72L80 60L110 80L140 66L170 74L200 24L230 70L260 62"/><circle cx="50" cy="72" r="3" fill="currentColor" stroke="none"/><circle cx="80" cy="60" r="3" fill="currentColor" stroke="none"/><circle cx="110" cy="80" r="3" fill="currentColor" stroke="none"/><circle cx="140" cy="66" r="3" fill="currentColor" stroke="none"/><circle cx="170" cy="74" r="3" fill="currentColor" stroke="none"/><circle cx="200" cy="24" r="5" fill="#C0392B" stroke="none"/><circle cx="230" cy="70" r="3" fill="currentColor" stroke="none"/><circle cx="260" cy="62" r="3" fill="currentColor" stroke="none"/><g fill="currentColor" stroke="none" font-size="11"><text x="288" y="34" text-anchor="end">Upper limit</text><text x="288" y="118" text-anchor="end">Lower limit</text><text x="208" y="20" text-anchor="start">Out of control</text><text x="163" y="142" text-anchor="middle">Time</text></g></svg>`,
+  'qc-pareto': `<svg viewBox="0 0 320 160" width="340" style="max-width:100%;display:block;margin:10px 0" role="img" aria-label="Biểu đồ Pareto: số cọc lỗi, xếp từ nhiều nhất đến ít nhất: nứt 48, sai chiều dài 27, bề mặt 15, khác 7" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M36 8V130H300"/><rect x="50" y="29" width="46" height="101" fill="currentColor" stroke="none" opacity="0.85"/><rect x="112" y="73" width="46" height="57" fill="currentColor" stroke="none" opacity="0.85"/><rect x="174" y="98" width="46" height="32" fill="currentColor" stroke="none" opacity="0.4"/><rect x="236" y="115" width="46" height="15" fill="currentColor" stroke="none" opacity="0.4"/><g fill="currentColor" stroke="none" font-size="11"><text x="73" y="25.19999999999999" text-anchor="middle">48</text><text x="73" y="145" text-anchor="middle">Cracks</text><text x="135" y="69.3" text-anchor="middle">27</text><text x="135" y="145" text-anchor="middle">Length</text><text x="197" y="94.5" text-anchor="middle">15</text><text x="197" y="145" text-anchor="middle">Surface</text><text x="259" y="111.3" text-anchor="middle">7</text><text x="259" y="145" text-anchor="middle">Other</text><text x="300" y="18" text-anchor="end">Defective piles</text></g></svg>`,
+  'qc-fishbone': `<svg viewBox="0 0 320 160" width="340" style="max-width:100%;display:block;margin:10px 0" role="img" aria-label="Biểu đồ xương cá: vấn đề cọc nứt ở đầu cá, bốn nhóm nguyên nhân con người, máy móc, vật liệu, phương pháp" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 80H228"/><path d="M228 80l-9-5v10z" fill="currentColor"/><rect x="230" y="62" width="84" height="36" rx="4"/><path d="M50 26L88 80M140 26L178 80M50 134L88 80M140 134L178 80"/><path d="M40 52H68M130 52H158M40 108H68M130 108H158" opacity=".6"/><g fill="currentColor" stroke="none" font-size="11"><text x="272" y="84" text-anchor="middle">Cracked piles</text><text x="50" y="20" text-anchor="middle">People</text><text x="140" y="20" text-anchor="middle">Machines</text><text x="50" y="148" text-anchor="middle">Materials</text><text x="140" y="148" text-anchor="middle">Methods</text></g></svg>`,
   'line-4-trends': `<svg viewBox="0 0 280 220" width="340" style="max-width:100%;display:block;margin:10px 0" role="img" aria-label="Bốn đồ thị doanh số theo thời gian: I dao động, đỉnh sau cao hơn đỉnh trước; II dao động đều; III tăng cong, càng về sau càng dốc; IV tăng nhanh rồi chậm dần" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 8V78H122"/><path d="M16 70L30 52L42 66L60 38L72 58L92 22L104 46" stroke-width="2.5"/><g fill="currentColor" stroke="none" font-size="11"><text x="16" y="16">Sales</text><text x="96" y="91">Time</text><text x="62" y="105" font-weight="700">I</text></g><path d="M152 8V78H262"/><path d="M156 60L168 34L182 60L196 34L210 60L224 34L238 60" stroke-width="2.5"/><g fill="currentColor" stroke="none" font-size="11"><text x="156" y="16">Sales</text><text x="236" y="91">Time</text><text x="202" y="105" font-weight="700">II</text></g><path d="M12 118V188H122"/><path d="M16 180Q80 178 108 128" stroke-width="2.5"/><g fill="currentColor" stroke="none" font-size="11"><text x="16" y="126">Sales</text><text x="96" y="201">Time</text><text x="62" y="215" font-weight="700">III</text></g><path d="M152 118V188H262"/><path d="M156 182Q166 134 256 130" stroke-width="2.5"/><g fill="currentColor" stroke="none" font-size="11"><text x="156" y="126">Sales</text><text x="236" y="201">Time</text><text x="202" y="215" font-weight="700">IV</text></g></svg>`,
   'flow-manual-document': `<svg viewBox="0 0 260 80" width="260" style="max-width:100%;display:block;margin:10px 0" role="img" aria-label="Hai ký hiệu lưu đồ nối bằng mũi tên từ trái sang phải" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 14H100L80 62H28Z"/><path d="M90 38H146"/><path d="M146 38l-9-5v10z" fill="currentColor"/><path d="M150 14H246V60C222 48 206 52 198 60S170 74 150 62Z"/></svg>`
 };
