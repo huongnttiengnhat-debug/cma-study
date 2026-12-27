@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.21.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -93,25 +93,26 @@ function srcType(r, kind) {
   if (t === 'ai' && (kind === 'mcq' || kind === 'cbq')) t = 'sim';
   return t;
 }
-/* Nhóm nguồn câu hỏi để lọc (v1.17.0): icma = gói luyện thi ICMA 2026 (v1.19.0), cr = giáo trình CMA Review, lt = Luyện tập CMA, st = tài liệu Smart Train khác, ai = câu AI soạn, me = chị tự nhập */
-const SRC_GROUPS = { cr: 'CMA Review', lt: 'Luyện tập CMA', icma: 'ICMA 2026', st: 'Bộ đề khác', ai: 'Câu AI soạn', me: 'Tự nhập' };
-function srcGroup(x) {
-  if (/^ICMA/.test(x?.source || '')) return 'icma';
-  const s = `${x?.source || ''} ${x?.source_ref || ''}`;
-  if (/CMA Review/.test(s)) return 'cr';
-  if (/Luyện tập CMA/.test(s)) return 'lt';
+/* Nhóm nguồn câu hỏi để lọc (v1.17.0): cr = giáo trình CMA Review, lt = Luyện tập CMA (gói ICMA 2026), st = tài liệu Smart Train khác, ai = câu AI soạn, me = chị tự nhập.
+   Một câu có thể in ở cả hai giáo trình nên có thể thuộc cả cr và lt (v1.21.0). */
+const SRC_GROUPS = { cr: 'CMA Review', lt: 'Luyện tập CMA', st: 'Bộ đề khác', ai: 'Câu AI soạn', me: 'Tự nhập' };
+function srcGroups(x) {
+  const s = `${x?.source || ''} ${x?.source_ref || ''}`, g = [];
+  if (/CMA Review/.test(s)) g.push('cr');
+  if (/Luyện tập CMA|^ICMA/.test(s)) g.push('lt');
+  if (g.length) return g;
   const t = srcType(x, 'mcq');
-  return t === 'st' || t === 'me' ? t : 'ai';
+  return [t === 'st' || t === 'me' ? t : 'ai'];
 }
-function srcFilter(pool) { const g = S.settings.fSrc; return g && SRC_GROUPS[g] ? pool.filter(x => srcGroup(x) === g) : pool; }
+function srcFilter(pool) { const g = S.settings.fSrc; return g && SRC_GROUPS[g] ? pool.filter(x => srcGroups(x).includes(g)) : pool; }
 function srcCtl() {
-  const c = {}; for (const x of S.data.mcq) { const g = srcGroup(x); c[g] = (c[g] || 0) + 1; }
+  const c = {}; for (const x of S.data.mcq) for (const g of srcGroups(x)) c[g] = (c[g] || 0) + 1;
   const g = SRC_GROUPS[S.settings.fSrc] ? S.settings.fSrc : '';
   return `<div class="seg wrap"><span class="small muted">Nguồn:</span>${[['', 'Tất cả', S.data.mcq.length], ...Object.keys(SRC_GROUPS).filter(k => c[k] || k === g).map(k => [k, SRC_GROUPS[k], c[k] || 0])].map(([v, l, n]) => `<button data-fs="${v}" class="${g === v ? 'on' : ''}">${l} (${n})</button>`).join('')}</div>`;
 }
 function srcPill(r, kind) {
   if (!r) return '';
-  const g = srcGroup(r), [label, cls] = g === 'cr' ? ['Smart Train – CMA Review', 'ok'] : g === 'icma' ? ['ICMA 2026', 'ok'] : SRC[srcType(r, kind)];
+  const g = srcGroups(r), [label, cls] = g.includes('cr') ? [`Smart Train – CMA Review${g.includes('lt') ? ' + Luyện tập' : ''}`, 'ok'] : g.includes('lt') ? ['Smart Train – Luyện tập CMA', 'ok'] : SRC[srcType(r, kind)];
   return `<span class="pill ${cls}" title="${esc(r.source || label)}">${esc(label)}</span>`;
 }
 /* Mục tiêu IMA song ngữ (v1.13.0): mỗi mục tiêu có câu tiếng Anh, nút nghe và nghĩa tiếng Việt */
