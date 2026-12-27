@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.18.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -11,7 +11,7 @@ const KEY = {
 };
 const REQUIRED = {
   vocab: ['term', 'vi_meaning'], los: ['los', 'title_en'], sentences: ['en', 'vi'],
-  mcq: ['question', 'A', 'B', 'answer'], cbq: ['case_id', 'question', 'A', 'B', 'answer'], cfo: ['phrase_en', 'phrase_vi'], glossary: ['word', 'vi'],
+  mcq: ['question', 'A', 'B', 'answer'], cbq: ['case_id', 'question', 'answer'], cfo: ['phrase_en', 'phrase_vi'], glossary: ['word', 'vi'],
   formulas: ['id', 'name_en'], concepts: ['id', 'term_en'], lessons: ['los'], kparts: ['id', 'los']
 };
 /* Nhãn nguồn thống nhất (giai đoạn a) */
@@ -271,7 +271,7 @@ function hasVi(x) { return !!(x && typeof x.question_vi === 'string' && x.questi
 function optVi(x, k) { const v = String(x[k + '_vi'] ?? '').trim(); return v && v !== String(x[k]).trim() ? v : ''; }
 function trBlock(x, opts) {
   if (!hasVi(x)) return `<p class="small muted">Câu này chưa có bản dịch.${x._src === 'imp' ? ' Nhập lại file <b>CMA_data_private.xlsx</b> bản mới ở mục Dữ liệu để có bản dịch (tiến độ giữ nguyên).' : ''}</p>`;
-  return `<div class="trb"><div class="row small">${aiPill()}</div><p class="vi q">${esc(x.question_vi)}</p>${opts.map(k => { const v = optVi(x, k); return v ? `<p class="vi small q"><b>${k}.</b> ${esc(v)}</p>` : ''; }).join('')}</div>`;
+  return `<div class="trb"><div class="row small">${aiPill()}</div><p class="vi q">${esc(x.question_vi)}</p>${opts.map(k => { const v = optVi(x, k); return v ? `<p class="vi small q"><b>${k}.</b> ${esc(v)}</p>` : ''; }).join('')}${x.spec_vi ? cbSpec(x.spec_vi).map((l, i) => `<p class="vi small q"><b>${x.kind === 'drop' ? `Ô ${i + 1}` : 'Nhóm'}:</b> ${esc(l.join(' / '))}</p>`).join('') : ''}</div>`;
 }
 function termChips(terms) {
   return terms.length ? `<div class="chips">${terms.slice(0, 10).map(v => `<span class="chip"><b>${esc(v.term)}</b> ${esc(v.vi_meaning)}</span>`).join('')}</div>` : '';
@@ -1650,47 +1650,169 @@ function cbqCases() {
   for (const c of m.values()) c.qs.sort((a, b) => a.q_no - b.q_no);
   return [...m.values()];
 }
+/* Kiểu trả lời CBQ (v1.18.0), cột kind: trống = chọn một; multi = chọn nhiều ("BC"); num = điền số ("256250", spec = đơn vị);
+   drop = danh sách chọn (spec: "a | b || c | d", đáp án "2;1"); order = sắp thứ tự ("CDAB"); match = ghép nhóm (spec: tên nhóm, đáp án "2;1;3" theo A, B, C) */
+const CBQ_KINDS = { multi: 'Chọn nhiều đáp án', num: 'Điền số', drop: 'Danh sách chọn', order: 'Sắp thứ tự', match: 'Ghép nhóm' };
+const cbOpts = x => ['A', 'B', 'C', 'D', 'E', 'F'].filter(k => x[k] !== '' && x[k] != null);
+const cbList = t => String(t || '').split('|').map(v => v.trim());
+const cbSpec = t => String(t || '').split('||').map(cbList);
+function cbValid(x) {
+  const o = cbOpts(x), a = String(x.answer), n = a.split(';');
+  const inList = (v, list) => /^\d+$/.test(v) && +v >= 1 && +v <= list.length && !!list[+v - 1];
+  if (!x.kind) return o.length >= 2;
+  if (x.kind === 'num') return cbNums(a).length > 0;
+  if (x.kind === 'multi') return o.length >= 2 && [...a].every(k => o.includes(k));
+  if (x.kind === 'order') return o.length >= 2 && [...a].sort().join('') === o.join('');
+  if (x.kind === 'match') return n.length === o.length && n.every(v => inList(v, cbList(x.spec)));
+  const sp = cbSpec(x.spec); return n.length === sp.length && n.every((v, i) => inList(v, sp[i]));
+}
+/* Đọc số người học gõ: chấp nhận $, dấu cách, dấu phẩy hàng nghìn và dấu chấm hàng nghìn kiểu Việt Nam */
+function cbNums(t) {
+  const v = String(t ?? '').replace(/[$%\s,]|usd/gi, ''); const out = [];
+  if (/^-?\d+(\.\d+)?$/.test(v)) out.push(+v);
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(v)) out.push(+v.replace(/\./g, ''));
+  return out;
+}
+function cbOk(x, a) {
+  if (a == null || a === '') return false;
+  if (x.kind === 'num') return cbNums(a).includes(cbNums(x.answer)[0]);
+  return String(a) === String(x.answer);
+}
+/* Đoạn văn tình huống: các dòng có " | " liền nhau hiện thành bảng */
+function cbText(t, fn) {
+  const out = []; let rows = [];
+  const flush = () => { if (rows.length) out.push(`<div class="tscroll"><table class="ktab cbtab">${rows.map((r, i) => `<tr>${r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table></div>`); rows = []; };
+  for (const p of String(t || '').split(/\n+/)) { if (/ \| /.test(p + ' ')) rows.push(cbList(p)); else { flush(); if (p.trim()) out.push(fn(p)); } }
+  flush(); return out.join('');
+}
+const cbSpeech = t => String(t || '').split(/\n+/).filter(p => !/ \| /.test(p + ' ')).join('\n').replace(/\[\d\]/g, 'blank');
 on(/^\/exam\/cbq$/, () => {
   setTitle('Case-Based Questions');
-  render(`<div class="note small">Từ kỳ thi 2026, phần essay được thay bằng CBQ: mỗi Part có 2 tình huống trong 60 phút, mỗi tình huống gồm nhiều câu hỏi dựa trên dữ liệu. Các tình huống dưới đây do em soạn theo LOS, gắn bối cảnh doanh nghiệp sản xuất cọc bê tông (cần đối chiếu).</div>
-  <div class="card"><ul class="list">${cbqCases().map(c => { const r = S.prog.cbq[c.id]; return `<li><a href="#/exam/cbq/${encodeURIComponent(c.id)}"><span style="flex:1"><b>${esc(c.title)}</b><br><small class="muted">${esc(c.id)} · ${esc(String(c.los).replace(/1\./g, ''))} · ${c.qs.length} câu</small></span>${r ? `<span class="pill ${r.best >= 70 ? 'ok' : 'warn'}">${r.best}%</span>` : ''}</a></li>`; }).join('')}</ul></div>`);
+  const G = { ima: ['Tình huống chính thức của ICMA', []], st: ['Từ tài liệu chị cung cấp', []], sim: ['Tình huống mô phỏng – AI soạn theo LOS, cần đối chiếu', []] };
+  for (const c of cbqCases()) (G[srcType(c.qs[0], 'cbq')] || G.st)[1].push(c);
+  render(`<div class="note small">Từ kỳ thi 2026, phần essay được thay bằng CBQ: mỗi Part có 2 tình huống trong 60 phút, mỗi tình huống gồm nhiều câu hỏi dựa trên dữ liệu.</div>
+  ${Object.values(G).filter(g => g[1].length).map(([name, list]) => `<h3>${esc(name)}</h3><div class="card"><ul class="list">${list.map(c => { const r = S.prog.cbq[c.id]; return `<li><a href="#/exam/cbq/${encodeURIComponent(c.id)}"><span style="flex:1;min-width:0"><b>${esc(c.title)}</b><br><small class="muted">${esc(c.id)} · ${esc(String(c.los).replace(/1\./g, ''))} · ${c.qs.length} câu</small></span>${r ? `<span class="pill ${r.best >= 70 ? 'ok' : 'warn'}">${r.best}%</span>` : ''}</a></li>`; }).join('')}</ul></div>`).join('')}`);
 });
 let cb = null;
+/* Vùng trả lời của các kiểu mới. d = bài đang làm dở, picked = câu trả lời đã chấm */
+function cbWidget(x, d, picked) {
+  const opts = cbOpts(x), two = viLv() === 1, done = picked != null;
+  const lab = k => `${esc(x[k])}${two && optVi(x, k) ? `<span class="ovi">${esc(optVi(x, k))}</span>` : ''}`;
+  const mark = ok => done ? (ok ? ' right' : ' wrong') : '';
+  if (x.kind === 'multi') return opts.map(k => {
+    const on = d.includes(k), ans = String(x.answer).includes(k);
+    return `<button type="button" class="opt ${done ? (ans ? 'right' : on ? 'wrong' : '') : on ? 'sel' : ''}" data-m="${k}" aria-pressed="${on}"><b>${on ? '☑' : '☐'} ${k}.</b><span>${lab(k)}</span></button>`;
+  }).join('');
+  if (x.kind === 'num') return `<div class="row cbnum">${x.spec ? `<b>${esc(x.spec)}</b>` : ''}<input type="text" inputmode="decimal" autocomplete="off" id="cbNum" class="${mark(cbOk(x, picked))}" aria-label="Nhập số" value="${esc(d[0] || '')}" ${done ? 'disabled' : ''}></div>`;
+  if (x.kind === 'drop') {
+    const sp = cbSpec(x.spec), vi = cbSpec(x.spec_vi), key = String(x.answer).split(';');
+    return `<p class="en q cbdrop">${String(x.question).split(/\[(\d)\]/).map((t, i) => {
+      if (!(i % 2)) return spk(t, true);
+      const n = +t - 1, name = j => sp[n][j] + (two && vi[n]?.[j] && vi[n][j] !== sp[n][j] ? ` (${vi[n][j]})` : '');
+      return `<select data-b="${n}" class="${mark(d[n] === key[n])}" aria-label="Ô ${n + 1}" ${done ? 'disabled' : ''}><option value="">(${n + 1}) chọn…</option>${sp[n].map((v, j) => `<option value="${j + 1}" ${d[n] === String(j + 1) ? 'selected' : ''}>${esc(name(j))}</option>`).join('')}</select>${done && d[n] !== key[n] ? ` <b class="cbfix">→ ${esc(name(+key[n] - 1))}</b>` : ''}`;
+    }).join('')}</p>`;
+  }
+  const item = (k, cls, extra) => `<button type="button" class="opt cbit ${cls}" data-it="${k}" ${done ? '' : 'draggable="true"'}><b>${k}.</b><span>${lab(k)}${extra || ''}</span></button>`;
+  if (x.kind === 'order') {
+    const left = opts.filter(k => !d.includes(k));
+    return `<p class="small muted">${done ? 'Thứ tự chị đã xếp:' : 'Chạm lần lượt từng bước theo thứ tự. Chạm vào bước đã xếp để bỏ ra. Trên máy tính có thể kéo thả.'}</p>
+    <div class="cbslots">${opts.map((_, i) => `<div class="cbslot" data-slot="${i}"><i>${i + 1}</i>${d[i] ? item(d[i], mark(x.answer[i] === d[i]), '') : '<span class="muted small">Trống</span>'}</div>`).join('')}</div>
+    ${left.length ? `<div class="cbpool" data-pool>${left.map(k => item(k, '', '')).join('')}</div>` : ''}
+    ${done && !cbOk(x, picked) ? `<p><b>Thứ tự đúng:</b></p><ol>${[...x.answer].map(k => `<li>${lab(k)}</li>`).join('')}</ol>` : ''}`;
+  }
+  const gs = cbList(x.spec), gv = cbList(x.spec_vi), key = String(x.answer).split(';'), left = opts.filter((k, i) => !d[i]);
+  return `<p class="small muted">${done ? 'Kết quả ghép:' : 'Chạm một mục, rồi chạm vào ô nhóm. Chạm vào mục đã ghép để chọn lại. Trên máy tính có thể kéo thả.'}</p>
+    ${left.length ? `<div class="cbpool" data-pool>${left.map(k => item(k, cb.sel === k ? 'sel' : '', '')).join('')}</div>` : ''}
+    ${gs.map((g, j) => { const v = opts.filter((k, i) => d[i] === String(j + 1)); return `<div class="cbgrp" data-grp="${j + 1}" ${done ? '' : 'role="button" tabindex="0"'}><b>${esc(g)}</b>${two && gv[j] && gv[j] !== g ? ` <span class="muted small">${esc(gv[j])}</span>` : ''}${v.map(k => { const i = opts.indexOf(k), ok = key[i] === d[i]; return item(k, `${mark(ok)}${cb.sel === k ? ' sel' : ''}`, done && !ok ? `<b class="cbfix">→ ${esc(gs[key[i] - 1])}</b>` : ''); }).join('') || '<p class="muted small" style="margin:6px 0 0">Trống</p>'}</div>`; }).join('')}`;
+}
+/* Câu trả lời đã đủ thì trả về chuỗi để chấm, chưa đủ thì trả về '' */
+function cbValue(x, d) {
+  if (x.kind === 'multi') return d.length === String(x.answer).length ? d.slice().sort().join('') : '';
+  if (x.kind === 'num') return cbNums(d[0]).length ? String(d[0]).trim() : '';
+  const n = x.kind === 'drop' ? cbSpec(x.spec).length : cbOpts(x).length;
+  for (let i = 0; i < n; i++) if (!d[i]) return '';
+  return d.join(x.kind === 'order' ? '' : ';');
+}
+function cbBind(x, d) {
+  const box = $('#cbw'), opts = cbOpts(x), go = $('#cbCheck');
+  const upd = () => { go.disabled = !cbValue(x, d); };
+  const draw = () => { box.innerHTML = cbWidget(x, d); upd(); };
+  const place = (k, to) => { // to: số thứ tự ô/nhóm, null = bỏ ra
+    if (!opts.includes(k)) return;
+    if (x.kind === 'order') { const old = d.indexOf(k); if (old >= 0) d[old] = to != null && d[to] ? d[to] : ''; if (to != null) d[to] = k; }
+    else { d[opts.indexOf(k)] = to == null ? '' : String(to); cb.sel = ''; }
+    draw();
+  };
+  upd();
+  box.oninput = e => { if (e.target.id === 'cbNum') { d[0] = e.target.value; upd(); } };
+  box.onchange = e => { const b = e.target.dataset.b; if (b !== undefined) { d[+b] = e.target.value; upd(); } };
+  box.onkeydown = e => {
+    if (e.key === 'Enter' && e.target.id === 'cbNum' && !go.disabled) go.click();
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.grp) { e.preventDefault(); e.target.click(); }
+  };
+  box.onclick = e => {
+    const m = e.target.closest('[data-m]'), it = e.target.closest('[data-it]'), g = e.target.closest('[data-grp]');
+    if (m) {
+      const k = m.dataset.m, i = d.indexOf(k), max = String(x.answer).length;
+      if (i >= 0) d.splice(i, 1); else if (d.length < max) d.push(k); else return toast(`Câu này chỉ chọn ${max} đáp án. Bỏ chọn một đáp án trước.`);
+      return draw();
+    }
+    if (x.kind === 'order' && it) { const k = it.dataset.it; return d.includes(k) ? place(k, null) : place(k, opts.findIndex((_, i) => !d[i])); }
+    if (x.kind !== 'match') return;
+    if (g && cb.sel && (!it || it.dataset.it !== cb.sel)) return place(cb.sel, g.dataset.grp);
+    if (it) { cb.sel = cb.sel === it.dataset.it ? '' : it.dataset.it; draw(); }
+  };
+  const target = e => e.target.closest('[data-slot],[data-grp],[data-pool]');
+  box.ondragstart = e => { const it = e.target.closest?.('[data-it]'); if (it) e.dataTransfer.setData('text/plain', it.dataset.it); };
+  box.ondragover = e => { if (target(e)) e.preventDefault(); };
+  box.ondrop = e => { const t = target(e); if (!t) return; e.preventDefault(); place(e.dataTransfer.getData('text/plain'), t.dataset.slot !== undefined ? +t.dataset.slot : t.dataset.grp || null); };
+}
 on(/^\/exam\/cbq\/(.+)$/, ([id]) => {
   const c = cbqCases().find(x => x.id === id); if (!c) return render('<p>Không tìm thấy tình huống.</p>');
-  if (!cb || cb.id !== id) cb = { id, i: 0, ans: {}, start: Date.now() };
+  if (!cb || cb.id !== id) cb = { id, i: 0, ans: {}, draft: {}, sel: '', open: true, start: Date.now() };
   setTitle(c.title);
   const showCase = `
-  <details class="card" ${cb.i === 0 ? 'open' : ''}><summary>Đề bài tình huống</summary>
-    <div class="row" style="margin:8px 0">${sayBtns(c.en, 'tình huống')}</div>
-    ${String(c.en).split(/\n+/).map(p => `<p class="en q">${spk(p)}</p>`).join('')}
-    ${viLv() === 3 && cb.i < c.qs.length && !cb.ans[c.qs[cb.i].q_no] ? '' : `<details ${viLv() === 1 ? 'open' : ''}><summary>Bản tiếng Việt</summary><div class="row small">${aiPill()}</div>${String(c.vi).split(/\n+/).map(p => `<p class="q vi">${esc(p)}</p>`).join('')}</details>`}
+  <details class="card" id="cbCase" ${cb.open ? 'open' : ''}><summary>Đề bài tình huống</summary>
+    <div class="row" style="margin:8px 0">${sayBtns(cbSpeech(c.en), 'tình huống')}</div>
+    ${cbText(c.en, p => `<p class="en q">${spk(p)}</p>`)}
+    ${viLv() === 3 && cb.i < c.qs.length && cb.ans[c.qs[cb.i].q_no] == null ? '' : `<details ${viLv() === 1 ? 'open' : ''}><summary>Bản tiếng Việt</summary><div class="row small">${aiPill()}</div>${cbText(c.vi, p => `<p class="q vi">${esc(p)}</p>`)}</details>`}
   </details>`;
+  const bindCase = () => { const el = $('#cbCase'); el.ontoggle = () => { cb.open = el.open; }; };
   if (cb.i >= c.qs.length) {
-    const right = c.qs.filter(x => cb.ans[x.q_no] === x.answer).length; const sc = pct(right, c.qs.length);
+    const right = c.qs.filter(x => cbOk(x, cb.ans[x.q_no])).length; const sc = pct(right, c.qs.length);
     const r = S.prog.cbq[id] = S.prog.cbq[id] || { n: 0, best: 0 }; if (!cb.saved) { r.n++; r.best = Math.max(r.best, sc); cb.saved = true; logStudy('cbq'); saveProg(); }
     const mins = Math.round((Date.now() - cb.start) / 6e4);
     render(`${showCase}<div class="card"><h2>${right}/${c.qs.length} câu đúng (${sc}%)</h2><p class="muted small">Thời gian: ${mins} phút (đề thật khoảng 30 phút/tình huống).</p>
+      <ul class="list">${c.qs.map((x, i) => `<li><a href="#" data-cbi="${i}"><span class="pill ${cbOk(x, cb.ans[x.q_no]) ? 'ok' : 'bad'}">${cbOk(x, cb.ans[x.q_no]) ? '✓' : '✗'} Câu ${i + 1}</span><span style="flex:1;min-width:0" class="small">${esc(String(x.question).slice(0, 90))}…</span></a></li>`).join('')}</ul>
       <div class="row"><button class="primary" id="cbAgain">Làm lại</button><a class="btn" href="#/exam/cbq">Tình huống khác</a></div></div>`);
+    bindCase();
+    $$('[data-cbi]').forEach(a => a.onclick = e => { e.preventDefault(); cb.i = +a.dataset.cbi; route(); window.scrollTo(0, 0); });
     $('#cbAgain').onclick = () => { cb = null; route(); }; return;
   }
-  const x = c.qs[cb.i]; const picked = cb.ans[x.q_no];
-  const opts = ['A', 'B', 'C', 'D'].filter(k => x[k] !== '' && x[k] != null);
+  const x = c.qs[cb.i]; const picked = cb.ans[x.q_no]; const done = picked != null;
+  const opts = cbOpts(x), d = cb.draft[x.q_no] = cb.draft[x.q_no] || [];
+  const ok = done && cbOk(x, picked);
+  const keyTxt = !x.kind ? x.answer : x.kind === 'multi' ? [...x.answer].join(', ') : x.kind === 'num' ? (x.spec || '') + cbNums(x.answer)[0].toLocaleString('en-US') : '';
   render(`${showCase}
   ${viCtl()}
   <div class="card">
-    <div class="row small muted"><span>Câu ${cb.i + 1}/${c.qs.length}</span>${srcPill(x, 'cbq')}</div>
-    <p class="en q">${spk(x.question, true)} ${sayBtns(x.question)}</p>
-    ${qViPart(x, opts)}
-    ${opts.map(k => optHtml(x, k, picked ? (k === x.answer ? 'right' : k === picked ? 'wrong' : '') : '', true)).join('')}
-    ${picked ? `<h3>${picked === x.answer ? '✓ Đúng' : '✗ Sai – đáp án ' + esc(x.answer)}</h3><p>${esc(x.explain_vi)}</p>
+    <div class="row small muted"><span>Câu ${cb.i + 1}/${c.qs.length}</span>${x.kind ? `<span class="pill">${CBQ_KINDS[x.kind]}</span>` : ''}${srcPill(x, 'cbq')}${x.item_los && S.byLos[x.item_los] ? `<a class="pill" href="#/study/${encodeURIComponent(x.item_los)}">LOS ${esc(shortLos(x.item_los))}</a>` : ''}</div>
+    ${x.kind === 'drop' ? `<div class="row small">${sayBtns(cbSpeech(x.question))}</div>` : `<p class="en q">${spk(x.question, true)} ${sayBtns(x.question)}</p>`}
+    ${x.kind === 'drop' ? '' : qViPart(x, opts)}
+    ${x.kind ? `<div id="cbw">${cbWidget(x, d, picked)}</div>${x.kind === 'drop' ? qViPart(x, opts) : ''}${done ? '' : '<button type="button" class="primary" id="cbCheck" disabled>Kiểm tra</button>'}`
+      : opts.map(k => optHtml(x, k, done ? (k === x.answer ? 'right' : k === picked ? 'wrong' : '') : '', true)).join('')}
+    ${done ? `<h3 id="cbRes">${ok ? '✓ Đúng' : '✗ Sai' + (keyTxt ? ' – đáp án ' + esc(keyTxt) : '')}</h3><p class="q">${esc(x.explain_vi)}</p>
       <details><summary>Giải thích tiếng Anh</summary><p class="en">${spk(x.explain_en)} ${sayBtns(x.explain_en)}</p></details>
+      ${x.source_type === 'ima' && x.source_ref ? `<p class="small muted">Nguồn: ${esc(x.source_ref)}. ${esc(x.review_note)}</p>` : ''}
       ${viLv() === 3 ? `<details><summary>Bản dịch câu hỏi và phương án</summary>${trBlock(x, opts)}</details>` : ''}
       <button class="primary" id="cbNext">${cb.i + 1 < c.qs.length ? 'Câu tiếp ›' : 'Xem kết quả'}</button>` : ''}
   </div>
-  ${deepDive(x, opts, !!picked)}`);
-  $$('.opt').forEach(b => b.onclick = () => { if (cb.ans[x.q_no]) return; cb.ans[x.q_no] = b.dataset.k; viRecord(b.dataset.k === x.answer); route(); });
-  $('#cbNext') && ($('#cbNext').onclick = () => { cb.i++; route(); });
+  ${deepDive(x, opts, done)}`);
+  bindCase();
+  const submit = v => { if (cb.ans[x.q_no] != null) return; cb.ans[x.q_no] = v; cb.sel = ''; viRecord(cbOk(x, v)); route(); };
+  if (!x.kind) $$('.opt').forEach(b => b.onclick = () => submit(b.dataset.k));
+  else if (!done) { cbBind(x, d); $('#cbCheck').onclick = () => { const v = cbValue(x, d); if (v) submit(v); }; }
+  $('#cbNext') && ($('#cbNext').onclick = () => { cb.i++; cb.open = false; route(); window.scrollTo(0, 0); });
   bindDeepDive();
 });
 
@@ -1770,7 +1892,8 @@ function cleanRow(t, r) {
   if (t === 'cfo' && !o.id) o.id = 'U-C-' + hash(o.phrase_en);
   if (t === 'cfo' && !o.situation_id) o.situation_id = o.id.split('-').slice(0, -1).join('-') || o.id;
   if (t === 'cbq' && !o.q_no) o.q_no = 1;
-  if ((t === 'mcq' || t === 'cbq') && o.answer) o.answer = String(o.answer).trim().toUpperCase().charAt(0);
+  if (t === 'cbq') o.kind = CBQ_KINDS[String(o.kind || '').toLowerCase()] ? String(o.kind).toLowerCase() : '';
+  if ((t === 'mcq' || t === 'cbq') && o.answer && !o.kind) o.answer = String(o.answer).trim().toUpperCase().charAt(0);
   if (t === 'vocab') { o.topic = o.topic || 'Từ tôi tự thêm'; o.los = o.los || 'general'; }
   if (t === 'mcq') { o.los = o.los || 'general'; }
   for (const n of ['order', 'q_no', 'level', 'difficulty']) if (o[n] !== undefined && o[n] !== '') o[n] = +o[n] || o[n];
@@ -1787,7 +1910,7 @@ async function importFile(file) {
     const m = S.imp[t] = S.imp[t] || {}; let add = 0, upd = 0, skip = 0;
     for (const raw of rows) {
       const r = cleanRow(t, raw);
-      if (REQUIRED[t].some(c => !r[c] && r[c] !== 0)) { skip++; continue; }
+      if (REQUIRED[t].some(c => !r[c] && r[c] !== 0) || (t === 'cbq' && !cbValid(r))) { skip++; continue; }
       const k = KEY[t](r);
       if (m[k] || S.byId[t]?.[k]) upd++; else add++;
       m[k] = r;
