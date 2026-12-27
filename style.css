@@ -75,6 +75,7 @@ input[type=range]{width:160px}
 .sent.playing{background:var(--warn-bg)}
 .q{white-space:pre-wrap}
 .q.mono{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:14px;overflow-x:auto}
+.qtb{white-space:pre;overflow-x:auto;font:12.5px/1.6 ui-monospace,Consolas,"Courier New",monospace;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
 .opt{display:flex;width:100%;text-align:left;justify-content:flex-start;margin:6px 0;white-space:pre-wrap;align-items:flex-start}
 .opt b{min-width:24px}
 .opt.right{background:var(--ok-bg);border-color:var(--ok)}

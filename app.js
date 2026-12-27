@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.18.0';
+const APP_VERSION = '1.19.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -93,9 +93,10 @@ function srcType(r, kind) {
   if (t === 'ai' && (kind === 'mcq' || kind === 'cbq')) t = 'sim';
   return t;
 }
-/* Nhóm nguồn câu hỏi để lọc (v1.17.0): cr = giáo trình CMA Review, lt = Luyện tập CMA, st = tài liệu Smart Train khác, ai = câu AI soạn, me = chị tự nhập */
-const SRC_GROUPS = { cr: 'CMA Review', lt: 'Luyện tập CMA', st: 'Bộ đề khác', ai: 'Câu AI soạn', me: 'Tự nhập' };
+/* Nhóm nguồn câu hỏi để lọc (v1.17.0): icma = gói luyện thi ICMA 2026 (v1.19.0), cr = giáo trình CMA Review, lt = Luyện tập CMA, st = tài liệu Smart Train khác, ai = câu AI soạn, me = chị tự nhập */
+const SRC_GROUPS = { cr: 'CMA Review', lt: 'Luyện tập CMA', icma: 'ICMA 2026', st: 'Bộ đề khác', ai: 'Câu AI soạn', me: 'Tự nhập' };
 function srcGroup(x) {
+  if (/^ICMA/.test(x?.source || '')) return 'icma';
   const s = `${x?.source || ''} ${x?.source_ref || ''}`;
   if (/CMA Review/.test(s)) return 'cr';
   if (/Luyện tập CMA/.test(s)) return 'lt';
@@ -110,7 +111,7 @@ function srcCtl() {
 }
 function srcPill(r, kind) {
   if (!r) return '';
-  const [label, cls] = srcGroup(r) === 'cr' ? ['Smart Train – CMA Review', 'ok'] : SRC[srcType(r, kind)];
+  const g = srcGroup(r), [label, cls] = g === 'cr' ? ['Smart Train – CMA Review', 'ok'] : g === 'icma' ? ['ICMA 2026', 'ok'] : SRC[srcType(r, kind)];
   return `<span class="pill ${cls}" title="${esc(r.source || label)}">${esc(label)}</span>`;
 }
 /* Mục tiêu IMA song ngữ (v1.13.0): mỗi mục tiêu có câu tiếng Anh, nút nghe và nghĩa tiếng Việt */
@@ -1538,9 +1539,36 @@ on(/^\/exam\/mcq$/, (_, q) => {
 });
 /* Hình minh họa vẽ sẵn cho câu có ký hiệu (cột figure trong file dữ liệu) */
 const FIGS = {
+  'line-4-trends': `<svg viewBox="0 0 280 220" width="340" style="max-width:100%;display:block;margin:10px 0" role="img" aria-label="Bốn đồ thị doanh số theo thời gian: I dao động, đỉnh sau cao hơn đỉnh trước; II dao động đều; III tăng cong, càng về sau càng dốc; IV tăng nhanh rồi chậm dần" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 8V78H122"/><path d="M16 70L30 52L42 66L60 38L72 58L92 22L104 46" stroke-width="2.5"/><g fill="currentColor" stroke="none" font-size="11"><text x="16" y="16">Sales</text><text x="96" y="91">Time</text><text x="62" y="105" font-weight="700">I</text></g><path d="M152 8V78H262"/><path d="M156 60L168 34L182 60L196 34L210 60L224 34L238 60" stroke-width="2.5"/><g fill="currentColor" stroke="none" font-size="11"><text x="156" y="16">Sales</text><text x="236" y="91">Time</text><text x="202" y="105" font-weight="700">II</text></g><path d="M12 118V188H122"/><path d="M16 180Q80 178 108 128" stroke-width="2.5"/><g fill="currentColor" stroke="none" font-size="11"><text x="16" y="126">Sales</text><text x="96" y="201">Time</text><text x="62" y="215" font-weight="700">III</text></g><path d="M152 118V188H262"/><path d="M156 182Q166 134 256 130" stroke-width="2.5"/><g fill="currentColor" stroke="none" font-size="11"><text x="156" y="126">Sales</text><text x="236" y="201">Time</text><text x="202" y="215" font-weight="700">IV</text></g></svg>`,
   'flow-manual-document': `<svg viewBox="0 0 260 80" width="260" style="max-width:100%;display:block;margin:10px 0" role="img" aria-label="Hai ký hiệu lưu đồ nối bằng mũi tên từ trái sang phải" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 14H100L80 62H28Z"/><path d="M90 38H146"/><path d="M146 38l-9-5v10z" fill="currentColor"/><path d="M150 14H246V60C222 48 206 52 198 60S170 74 150 62Z"/></svg>`
 };
-function qHtml(x, hl) { const mono = /\S {3,}\S/.test(x.question) || /\n.*\$/.test(x.question); return `<div class="q ${mono ? 'mono' : ''}">${spk(x.question, hl)}</div>${FIGS[x.figure] || ''}`; }
+/* Bảng số liệu trong đề (v1.19.0): dòng có cột (cách nhau 3 khoảng trắng) hoặc thụt đầu dòng gom thành khối cuộn ngang, để không gãy dòng trên điện thoại */
+function qParts(t) {
+  const L = String(t || '').split('\n'), T = L.map(l => /\S {3,}\S/.test(l) || /^ {3,}\S/.test(l));
+  if (!T.some(Boolean)) return null;
+  for (let i = 0; i < L.length; i++) { // tiêu đề nhóm ngắn hoặc dòng trống kẹp giữa hai dòng bảng cũng thuộc bảng
+    if (T[i] || !T[i - 1]) continue;
+    let j = i; while (j < L.length && !T[j] && j - i < 3 && L[j].length <= 45 && !/[.?]$/.test(L[j])) j++;
+    if (T[j]) while (i < j) T[i++] = true;
+  }
+  const out = [];
+  L.forEach((l, i) => { const p = out[out.length - 1]; if (p && p.tb === T[i]) p.lines.push(l); else out.push({ tb: T[i], lines: [l] }); });
+  for (const p of out) if (p.tb) {
+    if (!p.lines.some(l => /\S {3,}\S/.test(l))) { // chỉ thụt đầu dòng, không có cột: để chữ tự xuống dòng
+      const ind = [...new Set(p.lines.filter(l => l.trim()).map(l => l.search(/\S/)))].sort((x, y) => x - y);
+      p.tb = false; p.lines = p.lines.map(l => '  '.repeat(Math.max(0, ind.indexOf(l.search(/\S/)))) + l.trim()); continue;
+    }
+    const w = Math.max(...p.lines.map(l => l.length)), keep = []; // bỏ bớt khoảng trống chung của mọi dòng, chừa 2 ký tự giữa hai cột
+    for (let c = 0, gap = 2; c < w; c++) { gap = p.lines.every(l => (l[c] || ' ') === ' ') ? gap + 1 : 0; if (gap <= 2) keep.push(c); }
+    p.lines = p.lines.map(l => keep.map(c => l[c] || ' ').join('').trimEnd());
+  }
+  return out;
+}
+function qHtml(x, hl) {
+  const ps = qParts(x.question), fig = FIGS[x.figure] || '';
+  if (ps) return `<div class="q">${ps.map(p => `<div${p.tb ? ' class="qtb" tabindex="0" role="group" aria-label="Bảng số liệu"' : ''}>${spk(p.lines.join('\n'), hl)}</div>`).join('')}</div>${fig}`;
+  return `<div class="q ${/\n.*\$/.test(x.question) ? 'mono' : ''}">${spk(x.question, hl)}</div>${fig}`;
+}
 function drawQ() {
   setTitle(ex.title);
   clearInterval(drawQ._t);
