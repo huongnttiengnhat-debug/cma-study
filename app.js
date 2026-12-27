@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.17.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -93,9 +93,24 @@ function srcType(r, kind) {
   if (t === 'ai' && (kind === 'mcq' || kind === 'cbq')) t = 'sim';
   return t;
 }
+/* Nhóm nguồn câu hỏi để lọc (v1.17.0): cr = giáo trình CMA Review, lt = Luyện tập CMA, st = tài liệu Smart Train khác, ai = câu AI soạn, me = chị tự nhập */
+const SRC_GROUPS = { cr: 'CMA Review', lt: 'Luyện tập CMA', st: 'Bộ đề khác', ai: 'Câu AI soạn', me: 'Tự nhập' };
+function srcGroup(x) {
+  const s = `${x?.source || ''} ${x?.source_ref || ''}`;
+  if (/CMA Review/.test(s)) return 'cr';
+  if (/Luyện tập CMA/.test(s)) return 'lt';
+  const t = srcType(x, 'mcq');
+  return t === 'st' || t === 'me' ? t : 'ai';
+}
+function srcFilter(pool) { const g = S.settings.fSrc; return g && SRC_GROUPS[g] ? pool.filter(x => srcGroup(x) === g) : pool; }
+function srcCtl() {
+  const c = {}; for (const x of S.data.mcq) { const g = srcGroup(x); c[g] = (c[g] || 0) + 1; }
+  const g = SRC_GROUPS[S.settings.fSrc] ? S.settings.fSrc : '';
+  return `<div class="seg wrap"><span class="small muted">Nguồn:</span>${[['', 'Tất cả', S.data.mcq.length], ...Object.keys(SRC_GROUPS).filter(k => c[k] || k === g).map(k => [k, SRC_GROUPS[k], c[k] || 0])].map(([v, l, n]) => `<button data-fs="${v}" class="${g === v ? 'on' : ''}">${l} (${n})</button>`).join('')}</div>`;
+}
 function srcPill(r, kind) {
   if (!r) return '';
-  const [label, cls] = SRC[srcType(r, kind)];
+  const [label, cls] = srcGroup(r) === 'cr' ? ['Smart Train – CMA Review', 'ok'] : SRC[srcType(r, kind)];
   return `<span class="pill ${cls}" title="${esc(r.source || label)}">${esc(label)}</span>`;
 }
 /* Mục tiêu IMA song ngữ (v1.13.0): mỗi mục tiêu có câu tiếng Anh, nút nghe và nghĩa tiếng Việt */
@@ -1054,6 +1069,7 @@ function qMeta(x) {
     <div class="row small">${typePill(x)}${diffPill(x)}${reviewPill(x)}${x.los_confidence && x.los_confidence !== 'Khớp mục' ? `<span class="pill warn" title="${esc(x.los_note || '')}">LOS: ${esc(x.los_confidence)}</span>` : ''}</div>
     ${x.review_note ? `<p class="small note">${esc(x.review_note)}</p>` : ''}
     ${fs.length ? `<h4>Công thức và cách giải</h4>${fs.map(f => fmlBox(f, fs.length === 1)).join('')}` : ''}
+    ${/=/.test(x.key_vocab || '') ? `<h4>Từ vựng trong câu</h4><ul class="small">${String(x.key_vocab).split(';').map(v => v.split('=').map(t => t.trim())).filter(v => v[1]).map(([en, vi]) => `<li><b>${spk(en)}</b> ${sayBtns(en)} ${esc(vi)}</li>`).join('')}</ul>` : ''}
     ${cs.length ? `<h4>Khái niệm liên quan</h4><div class="chips">${cs.map(conceptChip).join('')}</div>` : ''}
     ${x.source_ref ? `<p class="small muted">Nguồn: ${esc(x.source_ref)}${x.topic ? ' · ' + esc(x.topic) : ''}</p>` : ''}
   </div>`;
@@ -1069,12 +1085,12 @@ function filterCtl() {
   <div class="seg wrap"><span class="small muted">Dạng:</span>${[['', 'Tất cả'], ['MCQ', 'Lý thuyết'], ['Calculation', 'Tính toán'], ['Case', 'Tình huống']].map(([v, l]) => `<button data-ft="${v}" class="${t === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 }
 function filterNote() {
-  const n = poolFilter(S.data.mcq).length;
-  return `Đang lọc: ${S.settings.fDiff ? DIFF_VI[S.settings.fDiff] : 'mọi độ khó'}, ${S.settings.fType ? TYPE_Q_VI[S.settings.fType] : 'mọi dạng'} · ${n}/${S.data.mcq.length} câu. Áp dụng cho luyện ngẫu nhiên, đề thử, câu sai, chủ đề yếu, theo LOS. Độ khó do AI chấm theo độ dài đề, số liệu, bảng và câu phủ định – cần chị xác nhận.`;
+  const n = srcFilter(poolFilter(S.data.mcq)).length;
+  return `Đang lọc: ${SRC_GROUPS[S.settings.fSrc] ? 'nguồn ' + SRC_GROUPS[S.settings.fSrc] : 'mọi nguồn'}, ${S.settings.fDiff ? DIFF_VI[S.settings.fDiff] : 'mọi độ khó'}, ${S.settings.fType ? TYPE_Q_VI[S.settings.fType] : 'mọi dạng'} · ${n}/${S.data.mcq.length} câu. Áp dụng cho luyện ngẫu nhiên, đề thử, câu sai, chủ đề yếu, theo LOS. Độ khó do AI chấm theo độ dài đề, số liệu, bảng và câu phủ định – cần chị xác nhận.`;
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-fd],[data-ft]'); if (!b) return;
-  if (b.dataset.fd !== undefined) S.settings.fDiff = b.dataset.fd; else S.settings.fType = b.dataset.ft;
+  const b = e.target.closest('[data-fd],[data-ft],[data-fs]'); if (!b) return;
+  if (b.dataset.fs !== undefined) S.settings.fSrc = b.dataset.fs; else if (b.dataset.fd !== undefined) S.settings.fDiff = b.dataset.fd; else S.settings.fType = b.dataset.ft;
   saveSettings(); ex = null;
   if (st && location.hash.startsWith('#/study/')) { st.ids = studyIds(st.los); st.i = 0; st.ans = {}; drawStudyQ(); } else route();
 });
@@ -1418,7 +1434,7 @@ on(/^\/exam$/, () => {
     <a class="tile" href="#/course"><b>📚 My CMA Course</b><small>Học theo LOS: bài học + luyện tập</small></a>
   </div>
   <h3>Bộ lọc câu hỏi</h3>
-  <div class="card">${filterCtl()}<p class="small muted" style="margin:0">${filterNote()}</p></div>
+  <div class="card">${srcCtl()}${filterCtl()}<p class="small muted" style="margin:0">${filterNote()}</p></div>
   <h3>Luyện theo LOS</h3>
   <div class="card row"><select id="losSel" style="flex:1">${los.map(l => { const c = S.data.mcq.filter(q => q.los === l.los).length; return c ? `<option value="${esc(l.los)}">${esc(shortLos(l.los))} – ${esc(l.title_vi)} (${c})</option>` : ''; }).join('')}</select>
   <button class="primary" id="goLos">Bắt đầu</button></div>
@@ -1507,7 +1523,7 @@ on(/^\/exam\/mcq$/, (_, q) => {
     if (q.set) { pool = bankQs(q.set, q.tp); if (q.wrong) pool = pool.filter(x => S.prog.mcq[x.id] && !S.prog.mcq[x.id].last); }
     if (q.sim && S.byId.mcq[q.sim]) pool = similarQs(S.byId.mcq[q.sim], 5);
     if (q.err) { const last = new Map(); for (const a of S.prog.att) last.set(a.q, a); pool = pool.filter(x => { const a = last.get(x.id); return a && !a.ok && errOf(a) === q.err; }); }
-    if (!q.id && !q.sample && !q.sim && !q.err) pool = poolFilter(pool);
+    if (!q.id && !q.sample && !q.sim && !q.err) { pool = poolFilter(pool); if (!q.set) pool = srcFilter(pool); }
     if (q.mode === 'wrong') pool = pool.filter(x => S.prog.mcq[x.id] && !S.prog.mcq[x.id].last);
     if (q.mode === 'weak') { const w = new Set(weakLos(10).map(x => x.los)); pool = pool.filter(x => w.has(x.los)); }
     if (q.mode === 'random' || q.mode === 'timed') {
@@ -1520,7 +1536,11 @@ on(/^\/exam\/mcq$/, (_, q) => {
   }
   drawQ();
 });
-function qHtml(x, hl) { const mono = /\S {3,}\S/.test(x.question) || /\n.*\$/.test(x.question); return `<div class="q ${mono ? 'mono' : ''}">${spk(x.question, hl)}</div>`; }
+/* Hình minh họa vẽ sẵn cho câu có ký hiệu (cột figure trong file dữ liệu) */
+const FIGS = {
+  'flow-manual-document': `<svg viewBox="0 0 260 80" width="260" style="max-width:100%;display:block;margin:10px 0" role="img" aria-label="Hai ký hiệu lưu đồ nối bằng mũi tên từ trái sang phải" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 14H100L80 62H28Z"/><path d="M90 38H146"/><path d="M146 38l-9-5v10z" fill="currentColor"/><path d="M150 14H246V60C222 48 206 52 198 60S170 74 150 62Z"/></svg>`
+};
+function qHtml(x, hl) { const mono = /\S {3,}\S/.test(x.question) || /\n.*\$/.test(x.question); return `<div class="q ${mono ? 'mono' : ''}">${spk(x.question, hl)}</div>${FIGS[x.figure] || ''}`; }
 function drawQ() {
   setTitle(ex.title);
   clearInterval(drawQ._t);
@@ -1550,7 +1570,7 @@ function drawQ() {
   </div>
   ${show ? `<div class="card">
      <h3 style="margin-top:0">${picked === x.answer ? '✓ Đúng' : `✗ Sai – đáp án ${esc(x.answer)}`}</h3>
-     <p>${esc(x.explain_vi)}</p>
+     <p class="q">${esc(x.explain_vi)}</p>
      <details><summary>Giải thích tiếng Anh</summary>${splitSent(x.explain_en).map(s => `<p class="en">${spk(s)} ${sayBtns(s)}</p>`).join('')}</details>
      ${lv === 3 ? `<details><summary>Bản dịch câu hỏi và phương án</summary>${trBlock(x, opts)}</details>` : ''}
      <div class="row small">${srcPill(x, 'mcq')}${srcType(x, 'mcq') === 'st' ? aiPill('Giải thích tiếng Việt: AI – cần xác minh') : ''}<a class="pill" href="#/study/${encodeURIComponent(x.los)}">Học LOS ${esc(shortLos(x.los))}</a></div>
