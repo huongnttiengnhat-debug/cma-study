@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.23.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -976,7 +976,7 @@ on(/^\/know$/, (_, q) => {
   render(`
   <div class="seg">${['', 'Đủ', 'Một phần', 'Thiếu', 'Lệch'].map(x => `<a href="#/know${x ? '?f=' + encodeURIComponent(x) : ''}" class="${f === x ? 'on' : ''}">${x || 'Tất cả'}</a>`).join('')}</div>
   <p class="small muted">Nhãn cho biết bài giảng Smart Train có phủ LOS này không. "Thiếu"/"Lệch" là phần em đã soạn bổ sung theo LOS IMA 01/09/2024, cần chị đối chiếu.</p>
-  ${Object.entries(groups).map(([g, ls]) => `${sumCard(g)}<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
+  ${careerCard()}${Object.entries(groups).map(([g, ls]) => `${sumCard(g)}<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
     const s = st[l.los];
     return `<li><a href="#/know/${encodeURIComponent(l.los)}"><b style="min-width:52px">${esc(shortLos(l.los))}</b><span style="flex:1">${esc(l.title_en)}<br><small class="muted">${esc(l.title_vi)}</small></span>${s ? `<span class="pill ${pct(s.c, s.n) >= 70 ? 'ok' : 'bad'}">${pct(s.c, s.n)}%</span>` : ''}${coverPill(l.coverage)}</a></li>`;
   }).join('')}</ul></div>`).join('')}`);
@@ -996,6 +996,25 @@ on(/^\/sum\/(.+)$/, ([sec]) => {
   if (!rows.length) return render(`<div class="card"><h3>Tóm tắt nhanh ${esc(SUM_SECS[sec] || sec)}</h3><p class="note small">Nội dung tóm tắt của Smart Train (GV Mỹ Liên) nằm trong file riêng <b>CMA_data_private.xlsx</b> (sheet "kparts"), không đưa lên mạng vì có bản quyền. Vào <a href="#/data">Dữ liệu</a> và nhập file để xem.</p></div>`);
   render(`<div class="card"><h3>⚡ Tóm tắt nhanh ${esc(SUM_SECS[sec] || sec)}</h3><p class="small muted">Nguồn: Smart Train (GV Mỹ Liên), tài liệu tóm tắt 4 trang. Ghi chú màu vàng là của AI, cần đối chiếu.</p></div>
   ${kpGroups(rows, r => String(r.slide)).map(g => `<div class="card kslide"><div class="row small"><span class="pill">${esc(g.k)}</span>${[...new Set(g.rows.map(r => r.block))].map(b => kpPill(b)).join('')}</div>${g.rows.map(r => r.block === 'ai' ? `<div class="kl knote">${kpPill('ai')} <span class="en">${kpSents(r.en)}</span>${kpVi(r.vi)}</div>` : kpLine(r)).join('')}</div>`).join('')}
+  <p><a class="btn" href="#/know">← Danh sách LOS</a></p>`);
+});
+/* v1.23 – trang "Kinh nghiệm nghề": gom các dòng kparts block = "nghe" theo chủ đề (số đầu trong id); chỉ có trong file riêng */
+const CAREER_TOPICS = ['Tiền và vốn', 'Công nợ và hàng tồn kho', 'Chiến lược và báo cáo cho lãnh đạo', 'Lập và bảo vệ ngân sách', 'Nhân sự, lương và KPI', 'Giá thành và phân tích chi phí', 'Kiểm soát nội bộ và gian lận', 'Dữ liệu, hệ thống và AI', 'Phát triển nghề nghiệp'];
+function careerStories() {
+  const m = new Map();
+  for (const r of S.data.kparts || []) if (r.block === 'nghe') { const [, t, q, i] = String(r.id).split('-'); if (!m.has(q)) m.set(q, { t: +t, q: +q, rows: [] }); m.get(q).rows.push([+i, r]); }
+  return [...m.values()].sort((a, b) => a.q - b.q).map(x => ({ ...x, rows: x.rows.sort((a, b) => a[0] - b[0]).map(y => y[1]) }));
+}
+function careerCard() {
+  const n = careerStories().length;
+  return `<div class="card"><a href="#/career"><b>💼 Kinh nghiệm nghề của giảng viên</b></a><div class="small muted">${n ? `${n} câu chuyện và bài học đi làm, xếp theo ${CAREER_TOPICS.length} chủ đề. Để tham khảo, ngoài phạm vi thi.` : 'Có trong file riêng CMA_data_private.xlsx – vào Dữ liệu và nhập file để xem.'}</div></div>`;
+}
+on(/^\/career$/, () => {
+  setTitle('Kinh nghiệm nghề');
+  const all = careerStories();
+  if (!all.length) return render(`<div class="card"><h3>💼 Kinh nghiệm nghề của giảng viên</h3><p class="note small">Nội dung này nằm trong file riêng <b>CMA_data_private.xlsx</b> (sheet "kparts"), không đưa lên mạng. Vào <a href="#/data">Dữ liệu</a> và nhập file để xem.</p></div>`);
+  render(`<div class="card"><h3>💼 Kinh nghiệm nghề của giảng viên</h3><p class="small muted">Chuyện đi làm kể trong buổi học, AI bóc lời rồi viết lại, đã ẩn tên công ty. Đây là kinh nghiệm cá nhân để tham khảo, không phải nội dung thi; con số chưa có nguồn kiểm chứng.</p>${viCtl()}</div>
+  ${CAREER_TOPICS.map((t, i) => { const g = all.filter(x => x.t === i + 1); return g.length ? `<details class="card career"${i ? '' : ' open'}><summary><b>${i + 1}. ${esc(t)}</b> <span class="pill">${g.length} chuyện</span></summary>${g.map(x => `<div class="kslide">${x.rows.map(kpLine).join('')}<p class="small muted">${esc(x.rows[0].ref)} · Bài liên quan: <a href="#/study/${encodeURIComponent(x.rows[0].los)}">${esc(shortLos(x.rows[0].los))}</a></p></div>`).join('')}</details>` : ''; }).join('')}
   <p><a class="btn" href="#/know">← Danh sách LOS</a></p>`);
 });
 /* nhóm LOS theo chủ đề IMA (Section A, B, …) */
@@ -1139,7 +1158,7 @@ on(/^\/course$/, () => {
   <div class="card"><table><tr><th>Section</th><th class="num">Tỷ trọng</th><th>Trạng thái</th></tr>
   ${SECTIONS.map(([k, en, vi, w]) => `<tr><td><b>${k}.</b> ${esc(en)}<br><small class="muted">${esc(vi)}</small></td><td class="num">${w}%</td><td>${inTool.has(k) ? `<span class="pill ok">Có trong tool · ${los.filter(l => secOf(l.los) === k).length} LOS</span>` : '<span class="pill">Chưa có trong tool</span>'}</td></tr>`).join('')}</table>
   <p class="small muted">Tỷ trọng theo Content Specification Outlines của IMA hiệu lực 01/09/2024.</p></div>
-  ${Object.entries(groups).map(([g, ls]) => `${sumCard(g)}<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
+  ${careerCard()}${Object.entries(groups).map(([g, ls]) => `${sumCard(g)}<h3>${esc(GN[g] || g)}</h3><div class="card"><ul class="list">${ls.map(l => {
     const p = P[l.los];
     return `<li><a href="#/study/${encodeURIComponent(l.los)}"><b style="min-width:52px">${esc(shortLos(l.los))}</b>
       <span style="flex:1">${esc(l.title_vi)}<br><span class="row small" style="gap:6px;margin-top:3px">${p.lesson ? '<span class="pill ok">Bài 13 phần</span>' : '<span class="pill">Bài cơ bản</span>'}${p.read ? '<span class="pill ok">✓ Đã học</span>' : ''}${p.total ? `<span class="muted">${p.done}/${p.total} câu</span>` : '<span class="muted">chưa có câu</span>'}${p.acc !== null ? `<span class="pill ${p.acc >= 70 ? 'ok' : 'bad'}">${p.acc}%</span>` : ''}</span></span>
@@ -1187,8 +1206,8 @@ function lessonHtml(code) {
 }
 
 /* ---------- v1.3 – bài giảng Smart Train theo slide + bổ sung IMA (sheet "kparts") ---------- */
-/* block: st = nội dung slide (chỉ trong file riêng), ai = lời giải/diễn giải của AI, ima = bổ sung theo IMA, note = ghi chú lệch, ext = tham khảo tài liệu ngoài, AI viết lại (v1.20.0) */
-const KP_BLOCK = { st: ['Smart Train', ''], ima: ['Bổ sung theo IMA', 'ok'], note: ['Ghi chú lệch', 'bad'], ai: ['Diễn giải của AI – cần xác minh', 'warn'], ext: ['Tài liệu ngoài, AI viết lại – cần xác minh', 'warn'] };
+/* block: st = nội dung slide (chỉ trong file riêng), ai = lời giải/diễn giải của AI, ima = bổ sung theo IMA, note = ghi chú lệch, ext = tham khảo tài liệu ngoài, AI viết lại (v1.20.0), gvk = chỗ giảng viên nói khác slide hoặc chuẩn mực, gv = ghi chú từ bài giảng, AI viết lại nghe = chuyện nghề của giảng viên, id NGHE-<chủ đề>-<số>-<dòng> (v1.23.0; ba loại này chỉ có trong file riêng) */
+const KP_BLOCK = { st: ['Smart Train', ''], ima: ['Bổ sung theo IMA', 'ok'], note: ['Ghi chú lệch', 'bad'], ai: ['Diễn giải của AI – cần xác minh', 'warn'], ext: ['Tài liệu ngoài, AI viết lại – cần xác minh', 'warn'], gvk: ['Giảng viên nói khác', 'bad'], gv: ['Ghi chú bài giảng, AI viết lại – cần xác minh', 'warn'], nghe: ['Kinh nghiệm nghề của giảng viên – ngoài phạm vi thi', ''] };
 /* slide có thể là số (deck chính) hoặc nhãn như "Royal tr.12" (deck Royal cũ): nhãn xếp sau slide số */
 function kpSn(x) { const n = +x; return isNaN(n) ? 1000 + (parseInt(String(x).replace(/\D+/g, '')) || 0) : n; }
 const kpSlideLbl = k => /^\d+$/.test(k) ? 'Slide ' + k : k;
@@ -1227,7 +1246,7 @@ function kpLecture(code) {
 }
 function kpSupplement(code) {
   const rows = kpRowsOf(code).filter(r => !(r.slide && r.slide !== '') || r.block === 'note').filter(r => r.block !== 'st');
-  return kpGroups(rows, r => r.block).map(g => `<div class="kslide"><div class="row small">${kpPill(g.k)}</div>${g.rows.map(kpLine).join('')}${g.k === 'ext' ? `<p class="small muted">${[...new Set(g.rows.map(r => r.ref))].map(esc).join('<br>')}</p>` : ''}</div>`).join('');
+  return kpGroups(rows, r => r.block).map(g => `<div class="kslide"><div class="row small">${kpPill(g.k)}</div>${g.rows.map(kpLine).join('')}${['ext', 'gv', 'gvk', 'nghe'].includes(g.k) ? `<p class="small muted">${[...new Set(g.rows.map(r => r.ref))].map(esc).join('<br>')}</p>` : ''}</div>`).join('');
 }
 function kpCount(code) { const r = kpRowsOf(code); return { st: new Set(r.filter(x => x.block === 'st').map(x => x.slide)).size, sup: r.filter(x => x.block !== 'st').length }; }
 function lessonHtmlSt(code) {
@@ -1253,7 +1272,7 @@ function lessonHtmlSt(code) {
     ['Câu hỏi ôn tập', sims.map((q, i) => `<div class="simq"><p class="en"><b>${i + 1}.</b> ${spk(q.q)} ${sayBtns(q.q)}</p>${['A', 'B', 'C', 'D'].map(k => `<div class="small">${k}. ${esc(q[k])}</div>`).join('')}
         <details><summary>Đáp án</summary><p><b>${esc(q.answer)}</b> – ${esc(q.explain_vi)}</p></details><div class="small">${aiPill('Câu mô phỏng – AI viết, cần xác minh')}</div></div>`).join('')
       + (bank.length ? `<p class="small" style="margin-top:10px">Câu trong ngân hàng nên làm: ${bank.map(id => `<a class="chip" href="#/exam/mcq?id=${encodeURIComponent(id)}">${esc(id)} · ${DIFF_VI[S.byId.mcq[id].difficulty] || ''}</a>`).join(' ')}</p>` : ''), T],
-    ['Nguồn và nhãn', `<p>${kpPill('st')} nội dung slide Smart Train chị cung cấp, chép nguyên văn tiếng Anh, AI dịch tiếng Việt.</p><p>${kpPill('ima')} phần LOS IMA 01/09/2024 yêu cầu mà slide chưa có; AI soạn, cần chị xác minh.</p><p>${kpPill('ext')} ý tham khảo từ sách ngoài Smart Train, AI viết lại, ví dụ tự đặt.</p><p>${kpPill('note')} chỗ slide khác quy định hiện hành.</p><p>${kpPill('ai')} lời giải, ví dụ số, liên hệ VAS và CFO do AI viết.</p>`, '']
+    ['Nguồn và nhãn', `<p>${kpPill('st')} nội dung slide Smart Train chị cung cấp, chép nguyên văn tiếng Anh, AI dịch tiếng Việt.</p><p>${kpPill('ima')} phần LOS IMA 01/09/2024 yêu cầu mà slide chưa có; AI soạn, cần chị xác minh.</p><p>${kpPill('ext')} ý tham khảo từ sách ngoài Smart Train, AI viết lại, ví dụ tự đặt.</p><p>${kpPill('note')} chỗ slide khác quy định hiện hành.</p><p>${kpPill('gv')} mẹo, ví dụ từ buổi học, AI bóc lời rồi viết lại; có buổi và phút để nghe lại.</p><p>${kpPill('gvk')} chỗ lời giảng khác slide hoặc chuẩn mực; khi thi theo dòng "Khi thi".</p><p>${kpPill('nghe')} chuyện đi làm của giảng viên, để tham khảo; xem gộp ở <a href="#/career">Kinh nghiệm nghề</a>.</p><p>${kpPill('ai')} lời giải, ví dụ số, liên hệ VAS và CFO do AI viết.</p>`, '']
   ].filter(p => p[1]);
   return head + P.map((p, i) => part(i + 1, p[0], p[1], p[2])).join('') + `<div class="row"><button class="${S.prog.lesson[code] ? '' : 'primary'}" id="lsDone">${S.prog.lesson[code] ? '✓ Đã học ngày ' + esc(S.prog.lesson[code].d) : 'Đánh dấu đã học'}</button></div>`;
 }
