@@ -1,7 +1,7 @@
 /* CMA Study – PWA học tiếng Anh kế toán và luyện thi CMA Part 1.
    Không cần build. Dữ liệu: data/public.json (nội dung tự soạn) + file Excel người dùng nhập (lưu IndexedDB). */
 'use strict';
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.23.0';
 const TYPES = ['vocab', 'los', 'sentences', 'mcq', 'cbq', 'cfo', 'glossary', 'formulas', 'concepts', 'lessons', 'kparts'];
 const TYPE_VI = { vocab: 'Từ vựng', los: 'LOS', sentences: 'Câu song ngữ', mcq: 'Câu MCQ', cbq: 'Câu CBQ', cfo: 'Mẫu câu CFO', glossary: 'Từ điển chung', formulas: 'Công thức', concepts: 'Khái niệm', lessons: 'Bài học', kparts: 'Bài giảng slide' };
 const KEY = {
@@ -1187,8 +1187,8 @@ function lessonHtml(code) {
 }
 
 /* ---------- v1.3 – bài giảng Smart Train theo slide + bổ sung IMA (sheet "kparts") ---------- */
-/* block: st = nội dung slide (chỉ trong file riêng), ai = lời giải/diễn giải của AI, ima = bổ sung theo IMA, note = ghi chú lệch, ext = tham khảo tài liệu ngoài, AI viết lại (v1.20.0) */
-const KP_BLOCK = { st: ['Smart Train', ''], ima: ['Bổ sung theo IMA', 'ok'], note: ['Ghi chú lệch', 'bad'], ai: ['Diễn giải của AI – cần xác minh', 'warn'], ext: ['Tài liệu ngoài, AI viết lại – cần xác minh', 'warn'] };
+/* block: st = nội dung slide (chỉ trong file riêng), ai = lời giải/diễn giải của AI, ima = bổ sung theo IMA, note = ghi chú lệch, ext = tham khảo tài liệu ngoài, AI viết lại (v1.20.0), gvk = chỗ giảng viên nói khác slide hoặc chuẩn mực, gv = ghi chú từ bài giảng, AI viết lại (v1.23.0; hai loại này chỉ có trong file riêng) */
+const KP_BLOCK = { st: ['Smart Train', ''], ima: ['Bổ sung theo IMA', 'ok'], note: ['Ghi chú lệch', 'bad'], ai: ['Diễn giải của AI – cần xác minh', 'warn'], ext: ['Tài liệu ngoài, AI viết lại – cần xác minh', 'warn'], gvk: ['Giảng viên nói khác', 'bad'], gv: ['Ghi chú bài giảng, AI viết lại – cần xác minh', 'warn'] };
 /* slide có thể là số (deck chính) hoặc nhãn như "Royal tr.12" (deck Royal cũ): nhãn xếp sau slide số */
 function kpSn(x) { const n = +x; return isNaN(n) ? 1000 + (parseInt(String(x).replace(/\D+/g, '')) || 0) : n; }
 const kpSlideLbl = k => /^\d+$/.test(k) ? 'Slide ' + k : k;
@@ -1227,7 +1227,7 @@ function kpLecture(code) {
 }
 function kpSupplement(code) {
   const rows = kpRowsOf(code).filter(r => !(r.slide && r.slide !== '') || r.block === 'note').filter(r => r.block !== 'st');
-  return kpGroups(rows, r => r.block).map(g => `<div class="kslide"><div class="row small">${kpPill(g.k)}</div>${g.rows.map(kpLine).join('')}${g.k === 'ext' ? `<p class="small muted">${[...new Set(g.rows.map(r => r.ref))].map(esc).join('<br>')}</p>` : ''}</div>`).join('');
+  return kpGroups(rows, r => r.block).map(g => `<div class="kslide"><div class="row small">${kpPill(g.k)}</div>${g.rows.map(kpLine).join('')}${['ext', 'gv', 'gvk'].includes(g.k) ? `<p class="small muted">${[...new Set(g.rows.map(r => r.ref))].map(esc).join('<br>')}</p>` : ''}</div>`).join('');
 }
 function kpCount(code) { const r = kpRowsOf(code); return { st: new Set(r.filter(x => x.block === 'st').map(x => x.slide)).size, sup: r.filter(x => x.block !== 'st').length }; }
 function lessonHtmlSt(code) {
@@ -1253,7 +1253,7 @@ function lessonHtmlSt(code) {
     ['Câu hỏi ôn tập', sims.map((q, i) => `<div class="simq"><p class="en"><b>${i + 1}.</b> ${spk(q.q)} ${sayBtns(q.q)}</p>${['A', 'B', 'C', 'D'].map(k => `<div class="small">${k}. ${esc(q[k])}</div>`).join('')}
         <details><summary>Đáp án</summary><p><b>${esc(q.answer)}</b> – ${esc(q.explain_vi)}</p></details><div class="small">${aiPill('Câu mô phỏng – AI viết, cần xác minh')}</div></div>`).join('')
       + (bank.length ? `<p class="small" style="margin-top:10px">Câu trong ngân hàng nên làm: ${bank.map(id => `<a class="chip" href="#/exam/mcq?id=${encodeURIComponent(id)}">${esc(id)} · ${DIFF_VI[S.byId.mcq[id].difficulty] || ''}</a>`).join(' ')}</p>` : ''), T],
-    ['Nguồn và nhãn', `<p>${kpPill('st')} nội dung slide Smart Train chị cung cấp, chép nguyên văn tiếng Anh, AI dịch tiếng Việt.</p><p>${kpPill('ima')} phần LOS IMA 01/09/2024 yêu cầu mà slide chưa có; AI soạn, cần chị xác minh.</p><p>${kpPill('ext')} ý tham khảo từ sách ngoài Smart Train, AI viết lại, ví dụ tự đặt.</p><p>${kpPill('note')} chỗ slide khác quy định hiện hành.</p><p>${kpPill('ai')} lời giải, ví dụ số, liên hệ VAS và CFO do AI viết.</p>`, '']
+    ['Nguồn và nhãn', `<p>${kpPill('st')} nội dung slide Smart Train chị cung cấp, chép nguyên văn tiếng Anh, AI dịch tiếng Việt.</p><p>${kpPill('ima')} phần LOS IMA 01/09/2024 yêu cầu mà slide chưa có; AI soạn, cần chị xác minh.</p><p>${kpPill('ext')} ý tham khảo từ sách ngoài Smart Train, AI viết lại, ví dụ tự đặt.</p><p>${kpPill('note')} chỗ slide khác quy định hiện hành.</p><p>${kpPill('gv')} mẹo, ví dụ từ buổi học, AI bóc lời rồi viết lại; có buổi và phút để nghe lại.</p><p>${kpPill('gvk')} chỗ lời giảng khác slide hoặc chuẩn mực; khi thi theo dòng "Khi thi".</p><p>${kpPill('ai')} lời giải, ví dụ số, liên hệ VAS và CFO do AI viết.</p>`, '']
   ].filter(p => p[1]);
   return head + P.map((p, i) => part(i + 1, p[0], p[1], p[2])).join('') + `<div class="row"><button class="${S.prog.lesson[code] ? '' : 'primary'}" id="lsDone">${S.prog.lesson[code] ? '✓ Đã học ngày ' + esc(S.prog.lesson[code].d) : 'Đánh dấu đã học'}</button></div>`;
 }
