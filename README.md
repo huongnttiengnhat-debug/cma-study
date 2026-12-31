@@ -6,7 +6,7 @@
 
 ## Chức năng
 - **Tiếng Anh:** thẻ từ theo chủ đề (lặp lại ngắt quãng 5 hộp Leitner: 1, 2, 4, 7, 14 ngày), đọc song ngữ từng câu, nghe – chép, nói theo (ghi âm và nghe lại). Giọng đọc en-US có sẵn trên máy, chỉnh được tốc độ.
-- **Kiến thức:** 322 LOS Section A–F (IMA, hiệu lực 01/09/2024), tóm tắt Anh – Việt, so sánh VAS và IFRS.
+- **Kiến thức:** 322 LOS Section A–F (IMA, hiệu lực 01/09/2024), tóm tắt Anh – Việt, so sánh VAS và IFRS. Trang Kinh nghiệm nghề và ghi chú bài giảng hiện khi nhập file riêng (từ v1.23.0).
 - **Luyện thi:** MCQ có giải thích tiếng Việt và tiếng Anh, đề thử có giờ, Case-Based Questions, theo dõi tiến độ và chủ đề yếu.
 - **CFO:** tình huống thực tế với ngân hàng, kiểm toán, nhà đầu tư và mẫu câu email, họp, thuyết trình.
 
